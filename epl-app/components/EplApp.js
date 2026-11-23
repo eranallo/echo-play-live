@@ -122,7 +122,7 @@ function ProfileSheet({ onClose, theme, setTheme }) {
         </div>
       </div>
       <div className="sheet-section">
-        <span className="label">Your calendar</span>
+        <span className="label">Phone calendar</span>
         <CalendarSubscribe />
       </div>
       {!standalone && (

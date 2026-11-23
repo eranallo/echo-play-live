@@ -8,6 +8,7 @@ import { methodGuard } from '../../lib/airtable';
 import { requirePerson } from '../../lib/identity';
 import { VISIBLE_FIELDS } from '../../lib/visibility';
 import { loadTables } from '../../lib/data';
+import { sharedFeedConfigured } from '../../lib/sharedCalendar';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodGuard(res, ['GET']);
@@ -55,5 +56,7 @@ export default async function handler(req, res) {
 
   if (Object.keys(errors).length) results.errors = errors;
   results.me = person;
+  // Whether the Apple calendar link works yet (lib/sharedCalendar.js).
+  results.calendarFeed = sharedFeedConfigured();
   return res.status(200).json(results);
 }

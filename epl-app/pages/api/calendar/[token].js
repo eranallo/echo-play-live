@@ -1,16 +1,16 @@
-// A person's calendar feed: /api/calendar/<token>.ics
+// The shared Echo Play Live calendar for Apple Calendar and others:
+// /api/calendar/<token>.ics
 //
 // Calendar apps can't send the app's header, so the personal token is in
-// the address, the same as the personal link; anyone with this address sees
-// the same schedule. Clearing the token in Airtable stops the feed too.
+// the address, the same as the personal link. The events come from the
+// shared Google calendar (lib/sharedCalendar.js); clearing the token in
+// Airtable stops this link.
 
 import { methodGuard } from '../../../lib/airtable';
 import { findPersonByToken } from '../../../lib/identity';
-import { loadTables } from '../../../lib/data';
-import { indexData } from '../../../lib/derive';
-import { buildCalendar } from '../../../lib/ical';
+import { sharedCalendarFeed, sharedFeedConfigured } from '../../../lib/sharedCalendar';
 
-const TABLES = ['SHOWS', 'VENUES', 'BANDS', 'PRACTICES', 'SETLISTS', 'MEMBERS', 'CREW'];
+const BUSY = 'Echo Play Live is busy. Try again shortly.';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return methodGuard(res, ['GET']);
@@ -21,19 +21,20 @@ export default async function handler(req, res) {
   try {
     person = await findPersonByToken(token);
   } catch {
-    return res.status(503).send('Echo Play Live is busy. Try again shortly.');
+    return res.status(503).send(BUSY);
   }
   if (!person) return res.status(404).send('Not found');
+  if (!sharedFeedConfigured()) return res.status(503).send("The Echo Play Live calendar isn't connected yet.");
 
-  // An empty or partial feed would make calendar apps delete events, so if
-  // any table fails, answer with an error and let them keep the last copy.
-  const { results, errors } = await loadTables(TABLES);
-  if (Object.keys(errors).length) return res.status(503).send('Echo Play Live is busy. Try again shortly.');
-
-  const idx = indexData(results);
-  const me = { type: person.type, id: person.id };
-  const record = idx.get(person.type === 'member' ? 'MEMBERS' : 'CREW', person.id);
-  const ics = buildCalendar({ data: results, idx, me, record });
+  // If Google can't be read, answer with an error rather than an empty
+  // calendar, so calendar apps keep their last copy instead of deleting it.
+  let ics;
+  try {
+    ics = await sharedCalendarFeed();
+  } catch (e) {
+    console.warn('Could not read the shared Google calendar:', e.message);
+    return res.status(503).send(BUSY);
+  }
 
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
   res.setHeader('Content-Disposition', 'inline; filename="echo-play-live.ics"');

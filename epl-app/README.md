@@ -83,7 +83,7 @@ A setlist page follows the order built in Airtable's setlist editor
 - The guitar tuning shows as a colour-coded heading wherever it changes.
 - A setlist never arranged in the editor runs in the order of its Songs field.
 
-## Speed, offline and the calendar feed
+## Speed, offline and the calendar
 
 - **Loading:** `lib/data.js` reads each table with only the visible
   fields, and keeps the result for 30 seconds (`lib/cache.js`) so people
@@ -99,11 +99,16 @@ A setlist page follows the order built in Airtable's setlist editor
   people can't load), it keeps showing the saved copy with a note.
   `public/sw.js` keeps the app's own files so it opens with no signal; it
   never stores `/api/` answers.
-- **Calendar feed:** `/api/calendar/<token>.ics` is a subscribable calendar
-  of the person's shows (first call time to end, call times and address in
-  the notes) and practices (called-off ones marked cancelled). The token is
-  in the address, like the personal link. If a table fails the feed answers
-  503, so calendar apps keep their last copy instead of deleting events.
+- **Calendar:** the Calendar tab and the profile sheet offer the shared
+  Echo Play Live Google calendar, which a separate nightly sync keeps in
+  step with Airtable (members are invited to it by email). **Google** opens
+  it directly. **Apple** subscribes to `/api/calendar/<token>.ics`, which
+  reads the calendar's private iCal address (`SHARED_CALENDAR_ICS_URL`) on
+  the server, turns the sync's HTML notes into plain text and passes the
+  events along (`lib/sharedCalendar.js`). The private address never reaches
+  a phone, and each link stops working when its token is cleared. If Google
+  can't be read the link answers 503, so calendar apps keep their last copy.
+  Until the variable is set, only the Google button shows.
 - **Show day:** on the day of a show, Home leads with a show-day card: the
   countdown to the next call, the day's times, who's playing, directions and
   the setlist.
@@ -125,6 +130,7 @@ A setlist page follows the order built in Airtable's setlist editor
 |------|-------|
 | `AIRTABLE_TOKEN` | Airtable personal access token for the Echo Play Live base |
 | `AIRTABLE_BASE` | The base ID (starts with `app`) |
+| `SHARED_CALENDAR_ICS_URL` | The Echo Play Live Google calendar's **Secret address in iCal format** (Google Calendar → the calendar's Settings → Integrate calendar). Optional: without it the app shows only the Google button. |
 
 Set them for both **Production** and **Preview** so preview links work.
 
@@ -163,7 +169,7 @@ pages/
   api/upload-photo.js
   api/song-knowledge.js  your answer for a song
   api/songs.js        the full song catalog, and one song's lyrics
-  api/calendar/[token].js  the person's calendar feed (.ics)
+  api/calendar/[token].js  the shared calendar for Apple Calendar (.ics)
 components/
   EplApp.js           loading, tabs, back stack, profile sheet, theme
   HomeScreen.js       needs you, next show, this week, upcoming
@@ -179,7 +185,7 @@ lib/
   airtable.js         the one place that talks to Airtable
   identity.js         personal-link token → member or crew record
   data.js, cache.js   reading tables, with a short shared cache
-  ical.js             building the calendar feed
+  sharedCalendar.js   the shared Google calendar: links and the Apple feed
   visibility.js       which fields and shows a person may receive
   derive.js           whose show is this, who is out, what needs you
   format.js           dates, times, durations

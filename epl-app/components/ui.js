@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, MapPin, Phone, MessageSquare, X, CalendarDay
 import { useApp } from './context'
 import { initials, fmtTime, fmtDate, daysUntil, attachmentUrl, memberPhoto, telHref, smsHref, parseDate } from '../lib/format'
 import { memberBands, nextShowFor } from '../lib/derive'
+import { googleCalendarLink } from '../lib/sharedCalendar'
 
 // Each band's colour, as [light theme, dark theme] shades that both read on
 // their card. Bands not listed fall back to the amber accent.
@@ -19,27 +20,31 @@ const bandStyle = (name) => {
   return c ? { '--band-l': c[0], '--band-d': c[1] } : undefined
 }
 
-// Your shows and practices in your phone's calendar: one tap subscribes,
-// and the calendar app re-reads the feed on its own (/api/calendar).
+// The shared Echo Play Live Google calendar in your phone's calendar
+// (lib/sharedCalendar.js). Google opens it directly; Apple subscribes
+// through your own link, shown once the server has the calendar's address.
 export function CalendarSubscribe() {
-  const { token, toast } = useApp()
+  const { data, token, toast } = useApp()
   const [host, setHost] = useState(null)
   useEffect(() => { setHost(window.location.host) }, [])
   if (!token || !host) return null
+  const apple = !!data?.calendarFeed
   const path = `/api/calendar/${token}.ics`
-  const webcal = `webcal://${host}${path}`
   const copy = async () => {
     try { await navigator.clipboard.writeText(`https://${host}${path}`); toast('Calendar link copied') } catch { toast("Couldn't copy the link") }
   }
   return (
     <div className="calendar-subscribe">
-      <p className="row-sub">Your shows and practices in your phone's calendar, with call times and the address. It keeps itself up to date.</p>
+      <p className="row-sub">The Echo Play Live calendar: every band's shows and who's out, kept in step with Airtable overnight.</p>
       <div className="button-row">
-        <a className="button button-filled" href={webcal} aria-label="Add to Apple Calendar"><CalendarPlus aria-hidden="true" />Apple</a>
-        <a className="button button-tinted" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener noreferrer" aria-label="Add to Google Calendar"><CalendarPlus aria-hidden="true" />Google</a>
+        {apple && <a className="button button-filled" href={`webcal://${host}${path}`} aria-label="Add to Apple Calendar"><CalendarPlus aria-hidden="true" />Apple</a>}
+        <a className={`button ${apple ? 'button-tinted' : 'button-filled'}`} href={googleCalendarLink()} target="_blank" rel="noopener noreferrer" aria-label="Open in Google Calendar"><CalendarPlus aria-hidden="true" />Google</a>
       </div>
-      <button className="text-link" onClick={copy}><LinkIcon size={15} aria-hidden="true" />Copy link for another calendar</button>
-      <p className="row-sub fine-print">Like your app link, this calendar link is just for you. Google can take a few hours to pick up changes.</p>
+      {apple && <button className="text-link" onClick={copy}><LinkIcon size={15} aria-hidden="true" />Copy link for another calendar</button>}
+      <p className="row-sub fine-print">
+        Google opens it with the account your calendar invite went to.
+        {apple && ' The Apple link is just for you, like your app link.'}
+      </p>
     </div>
   )
 }
