@@ -105,6 +105,10 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
   `SONGS` gets a record with title, artist, album, year and length, marked
   Untouched, with a note of who added it. Key, BPM and tunings are left for a
   person. `Pipeline Status` is never set, because that queues a pipeline run.
+- **Spotify.** Each song on the ballot has a Spotify button, and the song page
+  links there too. Both open the link in `SONGS` → `Spotify`; a song with no
+  link opens a Spotify search for its title and artist (`spotifyHref` in
+  `lib/format.js`).
 - Scores are saved a moment after each tap and kept on the phone until they
   reach the server (`components/useBallot.js`), so voting works offline.
 

@@ -109,3 +109,17 @@ export function matches(q, ...parts) {
   const hay = parts.filter(Boolean).join(' ').toLowerCase()
   return q.toLowerCase().split(/\s+/).every(w => hay.includes(w))
 }
+
+/**
+ * Where a song opens on Spotify: its own page when SONGS has the link,
+ * otherwise a search for it. The search leaves off "(...)", "- Remastered"
+ * and extra artists, which only get in its way.
+ */
+export function spotifyHref(fields) {
+  const link = String(fields?.['Spotify'] || '').trim()
+  if (/^https:\/\/open\.spotify\.com\//.test(link)) return link
+  const title = String(fields?.['Song Title'] || '')
+  const plain = title.replace(/\s*[([].*$/, '').replace(/\s+[-/]\s+.*$/, '').trim() || title
+  const artist = String(fields?.['Artist'] || '').split(';')[0]
+  return `https://open.spotify.com/search/${encodeURIComponent(`${plain} ${artist}`.trim())}`
+}

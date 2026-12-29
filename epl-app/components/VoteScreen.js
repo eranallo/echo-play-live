@@ -2,12 +2,12 @@
 // and add songs of your own until that deadline. Once it closes: the songs
 // ranked, and who gave what. components/useBallot.js does the saving.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Plus, Search, X } from 'lucide-react'
+import { ChevronDown, Headphones, Plus, Search, X } from 'lucide-react'
 import { useApp } from './context'
 import { Sheet, PersonAvatar } from './ui'
 import { SongModal, useSongAnswers } from './SetlistsScreen'
 import { bandRoster, knowledgeIndex, SONG_STATUS } from '../lib/derive'
-import { fmtDur, matches, plural } from '../lib/format'
+import { fmtDur, matches, plural, spotifyHref } from '../lib/format'
 import { SCORES, SCORE_WORD } from '../lib/scores'
 import { canAddSongs, fmtDeadline, fmtDeadlineTime, scoredCount } from './useBallot'
 
@@ -150,7 +150,10 @@ function SongToScore({ song, about, value, onScore, onOpen }) {
         <span className="row-title">{title}</span>
         <span className="row-sub">{[song.fields['Artist'], about].filter(Boolean).join(' · ')}</span>
       </button>
-      <span className="vote-word" aria-live="polite">{value ? SCORE_WORD[value] : ''}</span>
+      <div className="vote-side">
+        <a className="vote-listen" href={spotifyHref(song.fields)} target="_blank" rel="noopener noreferrer" aria-label={`Listen to ${title} on Spotify`}><Headphones aria-hidden="true" />Spotify</a>
+        <span className="vote-word" aria-live="polite">{value ? SCORE_WORD[value] : ''}</span>
+      </div>
       <div className="vote-scores" role="group" aria-label={`Your score for ${title}`}>
         {SCORES.map(([n, word]) => (
           <button key={n} aria-pressed={value === n} aria-label={`${n}, ${word}`} onClick={() => onScore(song.id, value === n ? null : n)}>{n}</button>
