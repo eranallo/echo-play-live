@@ -2,11 +2,13 @@
 // "Mine" is your shows and your unavailable dates; "All EPL" is every
 // confirmed show and everyone who's out, which is what booking a weekend
 // night needs. Tap a day for what's on it; mark yourself unavailable there.
+// Dates on hold are listed on their own under "Mine" and nowhere else, so
+// nobody mistakes one for a booked show.
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, CalendarX, Plus } from 'lucide-react'
 import { useApp } from './context'
-import { Panel, PageHead, ShowList, ShowRow, Sheet, Chevron, PersonAvatar, TopBar, CalendarSubscribe } from './ui'
-import { sortedShows, myShows, upcoming, myBlackouts, blackoutsByDate, showsByDate, blackoutPeople, blackoutCovers, sortedPractices, isMyPractice, isCancelled, practicesByDate } from '../lib/derive'
+import { Panel, PageHead, ShowList, ShowRow, Sheet, Chevron, PersonAvatar, TopBar, CalendarSubscribe, BandTag } from './ui'
+import { sortedShows, myShows, upcoming, myBlackouts, blackoutsByDate, showsByDate, blackoutPeople, blackoutCovers, sortedPractices, isMyPractice, isCancelled, practicesByDate, holdMonths } from '../lib/derive'
 import { PracticeRow } from './PracticeScreen'
 import { MONTH_NAMES, todayStr, toDateStr, parseDate, fmtLong, fmtDate, plural } from '../lib/format'
 
@@ -123,6 +125,43 @@ function MonthGrid({ month, selected, onSelect, showsMap, outMap, practiceMap })
   )
 }
 
+// Your dates on hold, month by month, with how many shows you already have
+// booked that month. Deliberately plain: no date tile, venue or tap-through,
+// so it doesn't read like the show lists.
+function HoldsPanel() {
+  const { data, me, idx } = useApp()
+  const [expanded, setExpanded] = useState(false)
+  const months = useMemo(() => holdMonths(data, me), [data, me])
+  if (!months.length) return null
+  const visible = expanded ? months : months.slice(0, 6)
+  const rest = months.length - visible.length
+  return (
+    <Panel title="On hold, not booked" count={months.reduce((n, m) => n + m.holds.length, 0)}>
+      <p className="holds-note">These aren't confirmed and may not happen. Any that get booked move up to your shows.</p>
+      {visible.map(m => (
+        <section key={m.key}>
+          <div className="holds-month">
+            <h3>{fmtDate(m.key + '-01', { month: 'long', year: 'numeric' })}</h3>
+            <span className="num">{m.booked} booked, {m.holds.length} on hold</span>
+          </div>
+          <ul className="rows">
+            {m.holds.map((h, i) => {
+              const band = idx.get('BANDS', h.band)?.fields['Band Name']
+              return (
+                <li key={h.date + i} className="holds-row">
+                  <span>{fmtDate(h.date)}</span>
+                  {band && <BandTag name={band} />}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+      {rest > 0 && <button className="fold" onClick={() => setExpanded(true)}>Show {plural(rest, 'more month')}</button>}
+    </Panel>
+  )
+}
+
 export default function CalendarScreen() {
   const { data, me, record, idx, openPerson } = useApp()
   const today = todayStr()
@@ -225,7 +264,7 @@ export default function CalendarScreen() {
                   )))}
               </ul>
             )}
-            {!selShows.length && !selOut.length && !selPractice.length && <p className="empty">Nothing on this day.</p>}
+            {!selShows.length && !selOut.length && !selPractice.length && <p className="empty">Nothing booked on this day.</p>}
             {/* From either view, as long as you aren't already out that day. */}
             {selected >= today && !mineOut.some(b => blackoutCovers(b, selected)) && (
               <div className="panel-body"><button className="button button-tinted button-block" onClick={() => setSheet({ defaultDate: selected })}><CalendarX aria-hidden="true" />Black out this date</button></div>
@@ -236,6 +275,8 @@ export default function CalendarScreen() {
         <Panel title={view === 'mine' ? 'Coming up for you' : 'All upcoming shows'} count={comingUp.length}>
           <ShowList shows={comingUp} open={view === 'mine' ? 6 : 8} emptyText="Nothing coming up yet." />
         </Panel>
+
+        {view === 'mine' && <HoldsPanel />}
 
         {view === 'mine' && (
           <Panel

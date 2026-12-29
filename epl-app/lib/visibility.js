@@ -63,7 +63,8 @@ export const TABLE_NARROWING = {
 };
 
 // Members see confirmed shows (and past ones, which Airtable marks Completed).
-// Inquiries, holds and cancelled shows stay in Airtable.
+// Inquiries, holds and cancelled shows stay in Airtable. The one exception is
+// a member's own holds, sent separately as date and band only (lib/holds.js).
 export const TABLE_FILTERS = {
   SHOWS: "OR({Status} = 'Confirmed', {Status} = 'Completed')",
 };
