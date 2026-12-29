@@ -1,11 +1,11 @@
 // One show, read the way you'd use it on the day: when to be there, where,
 // who's playing and crewing, the set, and the notes.
 import { useEffect, useState } from 'react'
-import { Navigation, Ticket, ListMusic, Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, Thermometer, House, Trees, TentTree } from 'lucide-react'
+import { AlertTriangle, Navigation, Ticket, ListMusic, Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, Thermometer, House, Trees, TentTree } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, TopBar, BandTag, PersonAvatar, Chevron, Lightbox } from './ui'
-import { setlistsForShow, ids, roleInBand } from '../lib/derive'
-import { fmtTime, fmtFull, countdown, daysUntil, attachmentUrl, mapsHref, googleMapsHref, fmtSetLength, plural } from '../lib/format'
+import { setlistsForShow, ids, roleInBand, isOnShow, myBlackouts, blackoutCovers } from '../lib/derive'
+import { fmtTime, fmtDate, fmtFull, countdown, daysUntil, attachmentUrl, mapsHref, googleMapsHref, fmtSetLength, plural } from '../lib/format'
 
 const WEATHER = [
   [[0, 1], Sun, 'Clear'], [[2], CloudSun, 'Partly cloudy'], [[3], Cloud, 'Overcast'],
@@ -109,6 +109,54 @@ function VenuePanel({ venue, onPhoto }) {
   )
 }
 
+const shortDay = (ds) => fmtDate(ds, { month: 'short', day: 'numeric' })
+
+// Shown when you're on this show but blacked out that day. One tap frees the
+// day and leaves the rest of the blackout alone.
+function ClashPanel({ show }) {
+  const { data, me, api, reload, toast } = useApp()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const day = show.fields['Date']
+  if (!day || daysUntil(day) < 0 || !isOnShow(show, me)) return null
+  const clashes = myBlackouts(data, me).filter(b => blackoutCovers(b, day))
+  if (!clashes.length) return null
+
+  const isRun = (b) => b.fields['End Date'] && b.fields['End Date'] !== b.fields['Date']
+  const dates = clashes.map(b => (isRun(b) ? `${shortDay(b.fields['Date'])} – ${shortDay(b.fields['End Date'])}` : shortDay(b.fields['Date'])))
+
+  async function free() {
+    setBusy(true); setError(null)
+    try {
+      const res = await api('/api/blackout', { method: 'PATCH', body: JSON.stringify({ free: day }) }).catch(() => null)
+      if (!res) throw new Error("That didn't save. Check your signal and try again.")
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok || json.error) throw new Error(json.error || "That didn't save. Try again.")
+      await reload()
+      toast(`You're available ${shortDay(day)}`)
+    } catch (e) { setError(e.message) }
+    setBusy(false)
+  }
+
+  return (
+    <Panel className="panel-needs">
+      <div className="row">
+        <span className="row-icon" data-tone="bad"><AlertTriangle aria-hidden="true" /></span>
+        <span>
+          <span className="row-title">You're blacked out {dates.join(' and ')}</span>
+          <span className="row-sub">{clashes.some(isRun) ? `The button only opens up ${shortDay(day)}. Your other days stay blacked out.` : 'The button clears that blackout date.'}</span>
+        </span>
+      </div>
+      <div className="panel-body">
+        <button className="button button-filled button-block" onClick={free} disabled={busy}>
+          {busy ? 'Saving…' : me.type === 'member' ? 'I can play this show' : 'I can work this show'}
+        </button>
+        {error && <p className="form-error" role="alert" style={{ marginTop: '0.7rem' }}>{error}</p>}
+      </div>
+    </Panel>
+  )
+}
+
 export default function ShowScreen({ showId, onBack }) {
   const { idx, openPerson, openSetlist } = useApp()
   const show = idx.get('SHOWS', showId)
@@ -173,6 +221,8 @@ export default function ShowScreen({ showId, onBack }) {
             {wx && <span className={`pill ${wx.rain > 50 ? 'pill-warn' : ''}`}><wx.Icon aria-hidden="true" />{wx.hi}°/{wx.lo}° · {wx.rain}% rain</span>}
           </div>
         </header>
+
+        <ClashPanel show={show} />
 
         <Panel title="Call times">
           {times.length ? (

@@ -2,10 +2,13 @@
 //
 // The person comes from their personal-link token, never from the request
 // body, and only Date / End Date / Reason can be written. PATCH and DELETE
-// first check the record belongs to the caller.
+// first check the record belongs to the caller. PATCH { free: date } takes that
+// one day out of whichever of the caller's blackouts cover it.
 
 import { airtableRaw, airtableRequest, methodGuard } from '../../lib/airtable';
 import { requirePerson } from '../../lib/identity';
+import { freeDay } from '../../lib/blackouts';
+import { parseDate, toDateStr } from '../../lib/format';
 
 const TABLE = 'BLACKOUT DATES';
 const REASONS = ['Personal', 'Other Gig', 'Vacation', 'Illness', 'Family', 'Other'];
@@ -59,6 +62,18 @@ export default async function handler(req, res) {
     if (!fields['End Date']) delete fields['End Date'];
     fields[linkField(person)] = [person.id];
     return airtableRequest(res, TABLE, { method: 'POST', body: { fields } }, shape);
+  }
+
+  if (req.method === 'PATCH' && body.free !== undefined) {
+    const day = body.free;
+    if (typeof day !== 'string' || !DATE_RE.test(day) || toDateStr(parseDate(day)) !== day) {
+      return res.status(400).json({ error: 'That is not a date' });
+    }
+    try {
+      return res.status(200).json({ freed: await freeDay(person, day) });
+    } catch (e) {
+      return res.status(e.statusCode || 500).json({ error: e.message || 'Server error' });
+    }
   }
 
   const { recordId } = body;

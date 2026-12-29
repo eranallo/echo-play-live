@@ -125,7 +125,9 @@ A setlist page follows the order built in Airtable's setlist editor
 
 - **Blackout dates**: add, edit and delete their own (`pages/api/blackout.js`).
   The server attaches the date to whoever owns the link and checks ownership
-  before any edit or delete.
+  before any edit or delete. When someone is blacked out for a show they're on,
+  the show page has an "I can play this show" button that frees that one day and
+  keeps the rest (`lib/blackouts.js`).
 - **Their own answer for a song** (`pages/api/song-knowledge.js`): Know it,
   Learning, To learn, or cleared. Members only; always the caller's own row.
 - **Their own profile photo** (`pages/api/upload-photo.js`), uploaded straight
