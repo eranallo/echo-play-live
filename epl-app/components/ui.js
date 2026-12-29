@@ -35,7 +35,7 @@ export function CalendarSubscribe() {
   }
   return (
     <div className="calendar-subscribe">
-      <p className="row-sub">The Echo Play Live calendar: every band's shows and who's out, kept in step with Airtable overnight.</p>
+      <p className="row-sub">The Echo Play Live calendar: every band's shows and who's out, kept in step with Airtable overnight. Shows that aren't confirmed say HOLD first.</p>
       <div className="button-row">
         {apple && <a className="button button-filled" href={`webcal://${host}${path}`} aria-label="Add to Apple Calendar"><CalendarPlus aria-hidden="true" />Apple</a>}
         <a className={`button ${apple ? 'button-tinted' : 'button-filled'}`} href={googleCalendarLink()} target="_blank" rel="noopener noreferrer" aria-label="Open in Google Calendar"><CalendarPlus aria-hidden="true" />Google</a>
