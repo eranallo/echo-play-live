@@ -544,6 +544,13 @@ button.row:active, a.row:active { background: var(--hover); }
 .month-day.blank { visibility: hidden; }
 .cal-summary { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 1.05rem 0.95rem; }
 
+/* Dates on hold: quieter than the show lists, so they don't read as booked. */
+.holds-note { padding: 0 1.05rem 0.8rem; color: var(--muted); font-size: 0.8125rem; }
+.holds-month { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 1.05rem; background: var(--fill-quiet); font-size: 0.8125rem; }
+.holds-month h3 { font-family: var(--ff-body); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0; }
+.holds-month > span { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.holds-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; padding: 0.55rem 1.05rem; color: var(--muted); font-size: 0.9375rem; }
+
 /* --- show ----------------------------------------------------------------- */
 
 .show-head { display: grid; gap: 0.5rem; }

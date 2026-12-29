@@ -8,6 +8,7 @@ import { methodGuard } from '../../lib/airtable';
 import { requirePerson } from '../../lib/identity';
 import { VISIBLE_FIELDS } from '../../lib/visibility';
 import { loadTables } from '../../lib/data';
+import { loadHolds } from '../../lib/holds';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodGuard(res, ['GET']);
@@ -21,7 +22,11 @@ export default async function handler(req, res) {
   // Tables are shared between people for a few seconds (lib/data.js); the
   // app asks for ?fresh=1 after a change and on pull-to-refresh. One
   // failing table shouldn't blank the whole app; it's reported instead.
-  const loaded = await loadTables(Object.keys(VISIBLE_FIELDS), { fresh: req.query.fresh === '1' });
+  const fresh = req.query.fresh === '1';
+  const [loaded, holds] = await Promise.all([
+    loadTables(Object.keys(VISIBLE_FIELDS), { fresh }),
+    loadHolds(person, { fresh }).catch((e) => ({ error: e.message || 'Unknown Airtable error' })),
+  ]);
   const results = { ...loaded.results };
   const errors = loaded.errors;
 
@@ -52,6 +57,10 @@ export default async function handler(req, res) {
         (k.fields?.Song || []).some(id => kept.has(id)) || (k.fields?.Member || []).includes(person.id));
     }
   }
+
+  // Your own dates on hold, apart from the shows (lib/holds.js).
+  results.holds = holds.error ? [] : holds;
+  if (holds.error) errors['Dates on hold'] = holds.error;
 
   if (Object.keys(errors).length) results.errors = errors;
   results.me = person;

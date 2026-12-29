@@ -80,6 +80,25 @@ export function myShows(data, me) {
   return sortedShows(data).filter(s => isOnShow(s, me))
 }
 
+// Your dates on hold by month, each with how many shows you already have
+// booked that month: "March 2027: 2 booked, 1 on hold". Months without a
+// hold are left out, and so are holds whose date has passed (the copy saved
+// on the phone can be older than today).
+export function holdMonths(data, me, today = todayStr()) {
+  const months = new Map()
+  for (const h of data['holds'] || []) {
+    if (h.date < today) continue
+    const key = h.date.slice(0, 7)
+    if (!months.has(key)) months.set(key, { key, holds: [], booked: 0 })
+    months.get(key).holds.push(h)
+  }
+  for (const s of myShows(data, me)) {
+    const month = months.get(s.fields['Date'].slice(0, 7))
+    if (month) month.booked++
+  }
+  return [...months.values()].sort((a, b) => a.key.localeCompare(b.key))
+}
+
 // Blackout records belonging to this person.
 export function myBlackouts(data, me) {
   const link = me.type === 'member' ? 'Member' : 'Crew'

@@ -26,7 +26,15 @@ Only the fields listed in [`lib/visibility.js`](lib/visibility.js) ever leave
 the server. Members and crew see confirmed shows (and past completed ones),
 bandmates' and crew phone numbers, venue logistics, setlists and blackout
 dates. They never see emails, pay, rates, show finances, tokens or private
-contact details. Holds, inquiries and cancelled shows stay in Airtable.
+contact details. Inquiries and cancelled shows stay in Airtable, and so do
+holds, with one exception.
+
+**Dates on hold.** A member sees the holds they're listed on (SHOWS with
+**Status** "Hold" and their name in **Members Playing**) in a separate "On
+hold, not booked" list on the Personal calendar. They get the date and the
+band only, and a count for each month ("2 booked, 1 on hold"). Holds never
+join the show lists, Home or the month calendar. Clear a hold that's gone
+dead in Airtable, or it stays on the list. The code is `lib/holds.js`.
 
 If you rename a field in Airtable that appears in `lib/visibility.js`, update
 the name there too, or that table will fail to load (the app shows a banner
@@ -167,7 +175,7 @@ pages/
 components/
   EplApp.js           loading, tabs, back stack, profile sheet, theme
   HomeScreen.js       needs you, next show, this week, upcoming
-  CalendarScreen.js   month view (Personal / Echo Play Live), coming up, blackouts
+  CalendarScreen.js   month view (Personal / Echo Play Live), coming up, holds, blackouts
   ShowScreen.js       call times, directions, lineup, crew, set, notes, weather
   PracticeScreen.js   practices: coming up, called off, who's needed
   PeopleScreen.js     everyone in EPL, by band or A–Z
@@ -179,6 +187,7 @@ lib/
   airtable.js         the one place that talks to Airtable
   identity.js         personal-link token → member or crew record
   data.js, cache.js   reading tables, with a short shared cache
+  holds.js            a member's own dates on hold, kept apart from shows
   ical.js             building the calendar feed
   visibility.js       which fields and shows a person may receive
   derive.js           whose show is this, who is out, what needs you
