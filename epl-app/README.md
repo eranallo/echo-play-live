@@ -76,6 +76,38 @@ A Library / Setlists switch. The library is built from SONGS:
 - A song's page adds band status, album / year / time signature / shorthand,
   and **Lyrics**, fetched one song at a time from `/api/songs?id=`.
 
+## Song votes
+
+A band votes on songs under Songs → Vote. Members in the vote score each song
+1 to 5; when voting closes, the same place shows the ranking and who gave what.
+Nobody else sees the tab.
+
+Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
+
+| Field | What it does |
+|---|---|
+| Round, Band | The title, and the band it's for |
+| Opens, Closes | Voting runs between these. Missing either one, it stays hidden |
+| Add Songs Until | Voters can add songs until then. Leave empty for no adding |
+| Songs Each Can Add | The most each voter can add |
+| Songs | The songs it starts with |
+| Voters | Who gets a ballot |
+
+- **Votes are private while voting is open.** They come from `/api/votes`,
+  never `/api/me` (which sends the same tables to everyone), and the server
+  only reads other people's scores after `Closes` has passed. Scores are
+  plain rows in Airtable's `SONG VOTES`, so anyone who can open the base can
+  see them there at any time.
+- `SONG VOTES` has one row per member per song, matched on `Key`
+  (`round:member:song`). Don't edit that field.
+- **Adding songs.** A search covers `SONGS` and Apple's public song search
+  (no key needed; only the words typed are sent). A song that isn't in
+  `SONGS` gets a record with title, artist, album, year and length, marked
+  Untouched, with a note of who added it. Key, BPM and tunings are left for a
+  person. `Pipeline Status` is never set, because that queues a pipeline run.
+- Scores are saved a moment after each tap and kept on the phone until they
+  reach the server (`components/useBallot.js`), so voting works offline.
+
 ## Setlists: the running order
 
 A setlist page follows the order built in Airtable's setlist editor

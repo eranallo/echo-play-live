@@ -1,15 +1,17 @@
 // Songs: every band's songbook and the setlists, behind a Library / Setlists
-// switch. The library has two filter buttons, Band and Status, each opening
-// a sheet of choices with song counts. The list groups to suit the choice:
-// one band by tuning, several bands by band, the full catalog A–Z. The full
-// catalog (every song in Airtable, about 1,200) loads only when picked.
+// switch, plus Vote for members in a song vote (VoteScreen.js). The library
+// has two filter buttons, Band and Status, each opening a sheet of choices
+// with song counts. The list groups to suit the choice: one band by tuning,
+// several bands by band, the full catalog A–Z. The full catalog (every song
+// in Airtable, about 1,200) loads only when picked.
 import { useEffect, useMemo, useState } from 'react'
 import { Search, ChevronDown, Check } from 'lucide-react'
 import { useApp } from './context'
 import { PageHead, TopBar, BandDot, Sheet } from './ui'
 import { SetlistsList, SongModal, SongRow, TuningBadge, useSongAnswers } from './SetlistsScreen'
 import { activeBands, memberBands, bandRoster, knowledgeIndex, mergedKnowledge, songBandIndex, upcomingSetSongs, isRetired, tuningName, compareTunings, SONG_STATUS, KNOWLEDGE } from '../lib/derive'
-import { plural } from '../lib/format'
+import { plural, matches } from '../lib/format'
+import VoteScreen from './VoteScreen'
 
 const VIEW_KEY = 'epl-songs-view'
 const PAGE = 100 // rows drawn at a time; the catalog is long
@@ -19,16 +21,12 @@ const MARK = { 'Know it': 'know', 'Learning': 'learning', 'To learn': 'to-learn'
 
 const byTitle = (a, b) => (a.fields['Song Title'] || '').localeCompare(b.fields['Song Title'] || '', undefined, { sensitivity: 'base' })
 
-function matches(q, ...parts) {
-  if (!q) return true
-  const hay = parts.filter(Boolean).join(' ').toLowerCase()
-  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w))
-}
-
 export default function SongsScreen() {
-  const { me } = useApp()
-  const [view, setView] = useState('library')
-  useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (v === 'library' || v === 'setlists') setView(v) } catch {} }, [])
+  const { me, ballot } = useApp()
+  const [picked, setView] = useState('library')
+  useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (['library', 'setlists', 'vote'].includes(v)) setView(v) } catch {} }, [])
+  const round = ballot?.round
+  const view = picked === 'vote' && !round ? 'library' : picked
   const choose = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch {} }
 
   return (
@@ -39,8 +37,9 @@ export default function SongsScreen() {
         <div className="seg" role="group" aria-label="Show">
           <button aria-pressed={view === 'library'} onClick={() => choose('library')}>Library</button>
           <button aria-pressed={view === 'setlists'} onClick={() => choose('setlists')}>Setlists</button>
+          {round && <button aria-pressed={view === 'vote'} onClick={() => choose('vote')}>{round.state === 'open' ? 'Vote' : 'Results'}</button>}
         </div>
-        {view === 'library' ? <Library /> : <SetlistsList />}
+        {view === 'library' ? <Library /> : view === 'vote' ? <VoteScreen /> : <SetlistsList />}
       </main>
     </>
   )

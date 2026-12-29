@@ -904,6 +904,51 @@ button.song-row:active { background: var(--hover); }
 .chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-fill); }
 .form-error { color: var(--bad); font-size: 0.875rem; font-weight: 600; }
 
+/* --- song vote ------------------------------------------------------------- */
+
+.vote-head { display: grid; gap: 0.7rem; padding: 1rem 1.05rem 1.05rem; }
+.vote-progress-text { font-size: 0.9375rem; }
+.vote-progress-text strong { font-family: var(--ff-display); font-size: 1.75rem; line-height: 1; }
+.vote-progress { height: 0.45rem; overflow: hidden; border-radius: 999px; background: var(--fill); }
+.vote-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent-fill); transition: width 240ms var(--ease); }
+.vote-dates { display: grid; gap: 0.25rem; font-size: 0.875rem; }
+.vote-dates > div { display: flex; justify-content: space-between; gap: 1rem; }
+.vote-dates dt { color: var(--muted); }
+.vote-dates dd { font-weight: 650; text-align: right; }
+.vote-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.3rem; list-style: none; }
+.vote-scale li { display: grid; justify-items: center; align-content: start; gap: 0.1rem; padding: 0.45rem 0.1rem; border-radius: 0.65rem; background: var(--fill-quiet); text-align: center; }
+.vote-scale strong { font-size: 1rem; }
+.vote-scale span { color: var(--muted); font-size: 0.6875rem; line-height: 1.2; }
+.vote-scale em { margin-top: auto; color: var(--accent); font-size: 0.75rem; font-style: normal; font-weight: 700; }
+.vote-added { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+.vote-unsaved { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1.05rem; border-radius: var(--radius-control); background: var(--warn-soft); font-size: 0.875rem; }
+.vote-unsaved .text-link { flex-shrink: 0; }
+.vote-search { position: relative; display: block; }
+.vote-search svg { position: absolute; left: 0.85rem; top: 50%; color: var(--faint); transform: translateY(-50%); }
+.vote-search .input { margin-top: 0; padding-left: 2.4rem; }
+.content > .vote-search .input { background: var(--card); box-shadow: var(--shadow-card); }
+
+.vote-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.55rem 0.75rem; padding: 0.8rem 1.05rem 0.9rem; }
+.vote-song { text-align: left; }
+.vote-word { padding-top: 0.1rem; color: var(--accent); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+.vote-scores { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
+.vote-scores button { min-height: 2.75rem; border-radius: 0.7rem; background: var(--fill-quiet); color: var(--muted); font-size: 1rem; font-weight: 700; text-align: center; }
+.vote-scores button:active { transform: scale(0.96); }
+.vote-scores button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.add-songs { min-height: 72svh; }
+.vote-plus { width: 1.25rem; height: 1.25rem; color: var(--accent); }
+.row:disabled { cursor: default; opacity: 0.6; }
+.spinner-small { display: inline-block; width: 0.9rem; height: 0.9rem; vertical-align: -2px; }
+
+.result-row { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto auto; align-items: center; gap: 0.65rem; width: 100%; padding: 0.75rem 1.05rem; text-align: left; }
+.result-row[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.result-place { color: var(--faint); font-size: 0.9375rem; font-weight: 700; text-align: right; }
+.result-average { font-family: var(--ff-display); font-size: 1.25rem; font-weight: 750; }
+.result-scores { display: grid; justify-items: start; gap: 0.75rem; padding: 0 1.05rem 1rem; }
+.result-scores ul { display: grid; gap: 0.5rem; width: 100%; padding: 0.75rem; border-radius: 0.9rem; background: var(--fill-quiet); list-style: none; }
+.result-scores li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 1rem; align-items: center; gap: 0.6rem; font-size: 0.9375rem; }
+.result-scores li strong { text-align: right; }
+
 /* --- status --------------------------------------------------------------- */
 
 .banner {

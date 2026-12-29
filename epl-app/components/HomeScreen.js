@@ -3,11 +3,12 @@
 // card leads: the countdown to the next call, the day's times, and one tap
 // to directions and the setlist.
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Camera, Navigation, ListMusic, Check } from 'lucide-react'
+import { AlertTriangle, Camera, Navigation, ListMusic, Check, Vote } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, PageHead, ShowList, Chevron, BandTag, TopBar, PersonAvatar } from './ui'
 import { myShows, upcoming, myBlackouts, blackoutCovers, needsYou, roleOnShow, sortedPractices, isMyPractice, isCancelled, setlistsForShow } from '../lib/derive'
 import { PracticeRow } from './PracticeScreen'
+import { voteToDo } from './useBallot'
 import { todayStr, addDays, parseDate, fmtLong, fmtTime, fmtDate, countdown, firstName, plural, mapsHref } from '../lib/format'
 
 // The time now, ticking every 30 seconds while the screen is open.
@@ -82,7 +83,7 @@ function ShowDay({ show }) {
 }
 
 function NeedsYou({ items }) {
-  const { idx, openShow, openProfile } = useApp()
+  const { idx, openShow, openProfile, openVote } = useApp()
   return (
     <Panel title="Needs you" count={items.length} countTone="warn" className={items.length ? 'panel-needs' : ''}>
       {items.length ? (
@@ -97,6 +98,20 @@ function NeedsYou({ items }) {
                     <span>
                       <span className="row-title">You're blacked out for a show you're on</span>
                       <span className="row-sub">{fmtDate(item.show.fields['Date'])} · {band?.fields['Band Name'] || 'Show'}. Let Evan know.</span>
+                    </span>
+                    <Chevron />
+                  </button>
+                </li>
+              )
+            }
+            if (item.kind === 'vote') {
+              return (
+                <li key={item.key}>
+                  <button className="row" onClick={openVote}>
+                    <span className="row-icon"><Vote aria-hidden="true" /></span>
+                    <span>
+                      <span className="row-title">{item.title}</span>
+                      <span className="row-sub">{item.sub}</span>
                     </span>
                     <Chevron />
                   </button>
@@ -212,11 +227,14 @@ function ThisWeek({ shows, blackouts, practices }) {
 }
 
 export default function HomeScreen() {
-  const { data, me, record, idx } = useApp()
+  const { data, me, record, idx, ballot } = useApp()
   const today = todayStr()
   const mine = useMemo(() => upcoming(myShows(data, me), today), [data, me, today])
   const blackouts = useMemo(() => myBlackouts(data, me), [data, me])
-  const items = useMemo(() => needsYou(data, me, record), [data, me, record])
+  const items = useMemo(() => {
+    const vote = voteToDo(ballot, idx.get('BANDS', ballot.round?.band)?.fields['Band Name'])
+    return [...needsYou(data, me, record), ...(vote ? [vote] : [])]
+  }, [data, me, record, idx, ballot])
   const practices = useMemo(() => sortedPractices(data).filter(p => p.fields['Date'] >= today && isMyPractice(p, me, record)), [data, me, record, today])
   const nextPractice = practices.find(p => !isCancelled(p))
   const name = me.type === 'member' ? record.fields['Member Name'] : record.fields['Name']

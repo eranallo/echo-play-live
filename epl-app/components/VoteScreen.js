@@ -1,0 +1,330 @@
+// The song vote, under Songs. While voting is open: score each song 1 to 5
+// and add songs of your own until that deadline. Once it closes: the songs
+// ranked, and who gave what. components/useBallot.js does the saving.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Plus, Search, X } from 'lucide-react'
+import { useApp } from './context'
+import { Sheet, PersonAvatar } from './ui'
+import { SongModal, useSongAnswers } from './SetlistsScreen'
+import { bandRoster, knowledgeIndex, SONG_STATUS } from '../lib/derive'
+import { fmtDur, matches, plural } from '../lib/format'
+import { SCORES, SCORE_WORD } from '../lib/scores'
+import { canAddSongs, fmtDeadline, fmtDeadlineTime, scoredCount } from './useBallot'
+
+export default function VoteScreen() {
+  const { ballot } = useApp()
+  if (ballot.round.state !== 'open') return <Results />
+  // This phone's clock says it's over but the results haven't come yet.
+  if (Date.now() >= ballot.round.closes) {
+    return <section className="panel"><p className="empty">Voting has closed. <button className="text-link" onClick={() => ballot.refresh(true)}>Get the results</button></p></section>
+  }
+  return <Ballot />
+}
+
+function SearchBox({ value, onChange, placeholder, label, autoFocus }) {
+  return (
+    <label className="vote-search">
+      <span className="sr-only">{label}</span>
+      <Search aria-hidden="true" size={18} />
+      <input className="input" type="search" autoFocus={autoFocus} placeholder={placeholder} value={value} onChange={e => onChange(e.target.value)} />
+    </label>
+  )
+}
+
+// The song page, opened from the ballot or the results.
+function useSongPage() {
+  const { data, idx, ballot } = useApp()
+  const [openId, setOpenId] = useState(null)
+  const knowledge = useMemo(() => knowledgeIndex(data), [data])
+  const { answersFor, mineFor, answer, busy } = useSongAnswers(knowledge)
+  const song = openId && ballot.songs.find(s => s.id === openId)
+  // The app isn't sent bandmates' answers for a song no band plays yet, so
+  // "Who knows it" is left off rather than saying nobody has answered.
+  const known = song && idx.get('SONGS', song.id)
+  const page = song ? (
+    <SongModal
+      song={song}
+      roster={known ? bandRoster(data, ballot.round.band) : []}
+      bandName={idx.get('BANDS', ballot.round.band)?.fields['Band Name']}
+      answers={answersFor(song.id)}
+      mine={mineFor(song.id)}
+      busy={busy}
+      onAnswer={(st) => answer(song.id, st)}
+      onClose={() => setOpenId(null)}
+    />
+  ) : null
+  return [page, setOpenId]
+}
+
+function Ballot() {
+  const { ballot, idx } = useApp()
+  const { round, songs, votes, added, adding } = ballot
+  const [page, openSong] = useSongPage()
+  const [show, setShow] = useState('todo') // 'todo' | 'all'
+  const [q, setQ] = useState('')
+  const [addingOpen, setAddingOpen] = useState(false)
+  // Songs already scored when this list was opened. "To score" leaves those
+  // out, but a song you score now stays put instead of vanishing mid-tap.
+  const [before, setBefore] = useState(() => new Set(songs.filter(s => votes[s.id]).map(s => s.id)))
+
+  const done = scoredCount(ballot)
+  const left = songs.length - done
+  const tally = {}
+  for (const s of songs) if (votes[s.id]) tally[votes[s.id]] = (tally[votes[s.id]] || 0) + 1
+  const list = show === 'todo'
+    ? songs.filter(s => !before.has(s.id))
+    : songs.filter(s => matches(q, s.fields['Song Title'], s.fields['Artist']))
+  const bandName = idx.get('BANDS', round.band)?.fields['Band Name']
+  const canAdd = canAddSongs(ballot)
+
+  const choose = (v) => {
+    setShow(v)
+    setQ('')
+    setBefore(new Set(songs.filter(s => votes[s.id]).map(s => s.id)))
+  }
+  const about = (s) => {
+    const inBand = (s.fields['Performed By'] || []).includes(round.band)
+    return adding?.mine.includes(s.id) ? 'You added this'
+      : added.includes(s.id) ? 'Added for this vote'
+      : inBand ? SONG_STATUS[s.fields['Show Status']]?.label
+      : bandName ? `New for ${bandName}` : null
+  }
+
+  return (
+    <>
+      <section className="panel vote-head">
+        <h2 className="panel-title">{round.name}</h2>
+        <p className="vote-progress-text"><strong className="num">{done}</strong> of {songs.length} scored</p>
+        <div className="vote-progress" role="progressbar" aria-label="Songs scored" aria-valuemin={0} aria-valuemax={songs.length} aria-valuenow={done}><span style={{ width: `${songs.length ? (done / songs.length) * 100 : 0}%` }} /></div>
+        <dl className="vote-dates">
+          {canAdd && <div><dt>Add songs until</dt><dd>{fmtDeadlineTime(adding.until)}</dd></div>}
+          <div><dt>Voting closes</dt><dd>{fmtDeadlineTime(round.closes)}</dd></div>
+        </dl>
+        <ul className="vote-scale" aria-label="What the scores mean, and how many you've given">
+          {SCORES.map(([n, word]) => <li key={n}><strong>{n}</strong><span>{word}</span><em className="num">{tally[n] || 0}</em></li>)}
+        </ul>
+        <p className="row-sub">The app keeps everyone's scores hidden until voting closes. Then all {round.voters.length} of you see the ranking and who gave what. You can change a score any time before that.</p>
+        {canAdd && (
+          <button className="button button-tinted button-block" onClick={() => setAddingOpen(true)}>
+            <Plus aria-hidden="true" />Add a song<span className="vote-added">{adding.mine.length} of {adding.limit} added</span>
+          </button>
+        )}
+      </section>
+
+      {ballot.stuck && ballot.waiting > 0 && (
+        <div className="vote-unsaved" role="status">
+          <span>{plural(ballot.waiting, 'score')} not saved yet. {ballot.waiting === 1 ? "It's" : "They're"} kept on this phone and will save when you're back in signal.</span>
+          <button className="text-link" onClick={ballot.retry}>Try now</button>
+        </div>
+      )}
+
+      <div className="seg" role="group" aria-label="Which songs to show">
+        <button aria-pressed={show === 'todo'} onClick={() => choose('todo')}>To score ({left})</button>
+        <button aria-pressed={show === 'all'} onClick={() => choose('all')}>All ({songs.length})</button>
+      </div>
+      {show === 'all' && <SearchBox label="Search the ballot" placeholder="Song or artist" value={q} onChange={setQ} />}
+
+      {list.length > 0 && (
+        <section className="panel">
+          <ul className="rows">
+            {list.map(s => <SongToScore key={s.id} song={s} about={about(s)} value={votes[s.id]} onScore={ballot.score} onOpen={openSong} />)}
+          </ul>
+        </section>
+      )}
+      {list.length === 0 && q && <section className="panel"><p className="empty">No songs match “{q}”.</p></section>}
+      {show === 'todo' && left === 0 && (
+        <section className="panel"><p className="empty">That's every song scored. Results show here after {fmtDeadline(round.closes)}.{canAdd ? ' Songs the others add will turn up here to score.' : ''}</p></section>
+      )}
+
+      {addingOpen && <AddSongs onClose={() => setAddingOpen(false)} />}
+      {page}
+    </>
+  )
+}
+
+function SongToScore({ song, about, value, onScore, onOpen }) {
+  const title = song.fields['Song Title']
+  return (
+    <li className="vote-row">
+      <button className="vote-song" onClick={() => onOpen(song.id)} aria-label={`${title}, song details`}>
+        <span className="row-title">{title}</span>
+        <span className="row-sub">{[song.fields['Artist'], about].filter(Boolean).join(' · ')}</span>
+      </button>
+      <span className="vote-word" aria-live="polite">{value ? SCORE_WORD[value] : ''}</span>
+      <div className="vote-scores" role="group" aria-label={`Your score for ${title}`}>
+        {SCORES.map(([n, word]) => (
+          <button key={n} aria-pressed={value === n} aria-label={`${n}, ${word}`} onClick={() => onScore(song.id, value === n ? null : n)}>{n}</button>
+        ))}
+      </div>
+    </li>
+  )
+}
+
+// Find a song and put it on the ballot. One search covers Echo Play Live's
+// own songs and Apple's; typing it in by hand is the way out if neither has it.
+function AddSongs({ onClose }) {
+  const { api, ballot, toast } = useApp()
+  const { adding, songs } = ballot
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState(null) // { q, songs, appleDown } | { q, error }
+  const [busy, setBusy] = useState(null) // what's being added or removed
+  const [error, setError] = useState(null)
+  const [byHand, setByHand] = useState(false)
+  const [hand, setHand] = useState({ title: '', artist: '' })
+  const latest = useRef('')
+
+  const text = q.trim()
+  useEffect(() => {
+    latest.current = text
+    if (text.length < 2) { setFound(null); return }
+    const t = setTimeout(async () => {
+      let next
+      try {
+        const res = await api(`/api/suggestions?q=${encodeURIComponent(text)}`)
+        const json = await res.json()
+        next = res.ok ? { q: text, ...json } : { q: text, error: json.error }
+      } catch { next = { q: text, error: "Couldn't search. Check your signal." } }
+      if (latest.current === text) setFound(next)
+    }, 450)
+    return () => clearTimeout(t)
+  }, [text, api])
+
+  const mine = adding.mine.map(id => songs.find(s => s.id === id)).filter(Boolean)
+  const full = adding.mine.length >= adding.limit
+  const onBallot = new Set(songs.map(s => s.id))
+
+  async function run(key, work) {
+    setBusy(key); setError(null)
+    try { await work() } catch (e) { setError(/fetch|network|load failed/i.test(e.message) ? "Couldn't reach Echo Play Live. Check your signal and try again." : e.message) }
+    setBusy(null)
+  }
+  const add = (key, pick) => run(key, async () => {
+    const r = await ballot.addSong(pick)
+    toast(r.already ? `${r.title} is already on the ballot` : `${r.title} is on the ballot`)
+    if (!r.already) { setQ(''); setByHand(false); setHand({ title: '', artist: '' }) }
+  })
+  const remove = (song) => run(song.id, async () => {
+    await ballot.removeSong(song.id)
+    toast(`${song.fields['Song Title']} is off the ballot`)
+  })
+
+  return (
+    <Sheet onClose={onClose} label="Add a song">
+      {/* Tall, with the search at the top, so a phone's keyboard doesn't cover what it finds. */}
+      <div className="add-songs">
+        <h2>Add a song</h2>
+        <p className="row-sub">You've added {adding.mine.length} of {adding.limit}. You can add songs until {fmtDeadlineTime(adding.until)}.</p>
+
+        {error && <p className="form-error" role="alert" style={{ marginTop: '0.9rem' }}>{error}</p>}
+
+        {full ? <p className="row-sub" style={{ marginTop: '1.1rem' }}>That's all {adding.limit}. Take one off to swap in another.</p> : byHand ? (
+          <form className="sheet-section" onSubmit={e => { e.preventDefault(); add('hand', { title: hand.title, artist: hand.artist }) }}>
+            <label><span className="label">Song title</span><input className="input" value={hand.title} maxLength={120} onChange={e => setHand(h => ({ ...h, title: e.target.value }))} /></label>
+            <label><span className="label">Artist</span><input className="input" value={hand.artist} maxLength={120} onChange={e => setHand(h => ({ ...h, artist: e.target.value }))} /></label>
+            <button className="button button-filled button-block" disabled={!!busy || !hand.title.trim() || !hand.artist.trim()}>{busy === 'hand' ? 'Adding…' : 'Add to the ballot'}</button>
+            <button type="button" className="text-link" onClick={() => setByHand(false)}>Back to search</button>
+          </form>
+        ) : (
+          <div className="sheet-section">
+            <SearchBox label="Find a song" placeholder="Song and artist" value={q} onChange={setQ} />
+            {text.length >= 2 && found?.q !== text && <p className="row-sub" aria-busy="true"><span className="spinner spinner-small" /> Searching…</p>}
+            {found?.error && <p className="row-sub">{found.error}</p>}
+            {found?.songs?.length > 0 && (
+              <ul className="rows link-list">
+                {found.songs.map(s => {
+                  const key = s.songId || s.trackId
+                  const there = s.songId && onBallot.has(s.songId)
+                  return (
+                    <li key={key}>
+                      <button className="row row-plain" disabled={there || !!busy} onClick={() => add(key, s.songId ? { songId: s.songId } : { trackId: s.trackId })}>
+                        <span><span className="row-title">{s.title}</span><span className="row-sub">{[s.artist, s.album, s.year, fmtDur(s.seconds)].filter(Boolean).join(' · ')}</span></span>
+                        <span className="row-end">{there ? 'On the ballot' : busy === key ? <span className="spinner spinner-small" /> : <Plus className="vote-plus" aria-label="Add" />}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {found?.songs && !found.songs.length && <p className="row-sub">Nothing found for “{found.q}”.</p>}
+            {found?.appleDown && <p className="row-sub">Only searched Echo Play Live's songs. The wider search isn't answering right now.</p>}
+            {found && <button type="button" className="text-link" onClick={() => { setByHand(true); setHand({ title: text, artist: '' }) }}>Can't find it? Type it in</button>}
+          </div>
+        )}
+        {mine.length > 0 && (
+          <div className="sheet-section">
+            <span className="label">Songs you added</span>
+            <ul className="rows link-list">
+              {mine.map(s => (
+                <li key={s.id} className="row row-plain">
+                  <span><span className="row-title">{s.fields['Song Title']}</span><span className="row-sub">{s.fields['Artist']}</span></span>
+                  <button className="icon-btn" disabled={!!busy} onClick={() => remove(s)} aria-label={`Take ${s.fields['Song Title']} off the ballot`}>{busy === s.id ? <span className="spinner spinner-small" /> : <X aria-hidden="true" />}</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="sheet-section"><button className="button button-tinted button-block" onClick={onClose}>Done</button></div>
+      </div>
+    </Sheet>
+  )
+}
+
+const fmtAverage = (n) => String(Math.round(n * 100) / 100)
+
+function Results() {
+  const { ballot, idx } = useApp()
+  const { round, songs, results } = ballot
+  const [page, openSong] = useSongPage()
+  const [openRow, setOpenRow] = useState(null)
+  const [q, setQ] = useState('')
+  const byId = useMemo(() => new Map(songs.map(s => [s.id, s])), [songs])
+  const voters = round.voters.map(id => idx.get('MEMBERS', id)).filter(Boolean)
+  const list = (results || []).filter(r => matches(q, byId.get(r.id)?.fields['Song Title'], byId.get(r.id)?.fields['Artist']))
+  return (
+    <>
+      <section className="panel vote-head">
+        <h2 className="panel-title">{round.name}</h2>
+        <p className="row-sub">Voting closed {fmtDeadline(round.closes)}. Songs are ranked by average score, and ties go to the one with more 5s. Tap a song to see who gave it what.</p>
+      </section>
+      <SearchBox label="Search the results" placeholder="Song or artist" value={q} onChange={setQ} />
+      <section className="panel">
+        {list.length ? (
+          <ol className="rows">
+            {list.map(r => {
+              const f = byId.get(r.id).fields
+              const count = Object.keys(r.scores).length
+              const open = openRow === r.id
+              return (
+                <li key={r.id}>
+                  <button className="result-row" aria-expanded={open} onClick={() => setOpenRow(open ? null : r.id)}>
+                    <span className="result-place num">{r.place ?? ''}</span>
+                    <span><span className="row-title">{f['Song Title']}</span><span className="row-sub">{[f['Artist'], count < round.voters.length && (count ? `${count} of ${round.voters.length} voted` : 'No votes')].filter(Boolean).join(' · ')}</span></span>
+                    <span className="result-average num">{r.average == null ? '' : fmtAverage(r.average)}</span>
+                    <ChevronDown className="chev" aria-hidden="true" />
+                  </button>
+                  {open && (
+                    <div className="result-scores">
+                      <ul>
+                        {voters.map(m => (
+                          <li key={m.id}>
+                            <PersonAvatar record={m} type="member" size={28} />
+                            <span>{m.fields['Member Name']}</span>
+                            <span className="row-sub">{r.scores[m.id] ? SCORE_WORD[r.scores[m.id]] : "Didn't vote"}</span>
+                            <strong className="num">{r.scores[m.id] || ''}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                      <button className="text-link" onClick={() => openSong(r.id)}>Song details</button>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        ) : <p className="empty">{q ? `No songs match “${q}”.` : 'No results to show.'}</p>}
+      </section>
+      {page}
+    </>
+  )
+}

@@ -102,3 +102,10 @@ export const mapsHref = (addr) => 'https://maps.apple.com/?q=' + encodeURICompon
 export const googleMapsHref = (addr) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr)
 
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+// Whether every word typed in a search box appears somewhere in `parts`.
+export function matches(q, ...parts) {
+  if (!q) return true
+  const hay = parts.filter(Boolean).join(' ').toLowerCase()
+  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w))
+}

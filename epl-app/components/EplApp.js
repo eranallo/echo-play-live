@@ -14,6 +14,7 @@ import SongsScreen from './SongsScreen'
 import ShowScreen from './ShowScreen'
 import PracticeScreen, { PracticeModal } from './PracticeScreen'
 import { indexData, memberBands } from '../lib/derive'
+import { useBallot, forgetBallot } from './useBallot'
 
 const TABS = [
   ['home', 'Home', House],
@@ -179,7 +180,7 @@ export default function EplApp({ token }) {
   const loadData = useCallback(async (fresh = false) => {
     try {
       const res = await api(fresh ? '/api/me?fresh=1' : '/api/me')
-      if (res.status === 401) { forgetSaved(token); setLinkProblem(true); return }
+      if (res.status === 401) { forgetSaved(token); forgetBallot(token); setLinkProblem(true); return }
       const json = await res.json()
       if (!res.ok || json.error) throw new Error(json.error || 'Could not load your schedule')
       // Per-table failures become a banner; the rest of the app still loads.
@@ -234,6 +235,11 @@ export default function EplApp({ token }) {
     toastTimer.current = setTimeout(() => setToastMsg(null), 2400)
   }, [])
 
+  // The song vote, if this member is in one. Separate from /api/me because
+  // votes are private and /api/me is the same for everyone.
+  const ballot = useBallot({ api, token, toast, enabled: data?.me?.type === 'member' })
+  const refreshBallot = ballot.refresh
+
   // Pull to refresh
   useEffect(() => {
     let startY = 0, pulling = false, indicator = null, refreshing = false
@@ -265,7 +271,7 @@ export default function EplApp({ token }) {
       if (indicator) indicator.classList.remove('visible')
       if (dist > 80 && !refreshing) {
         refreshing = true
-        Promise.all([loadData(true), catalogWanted.current ? loadCatalog() : null]).finally(() => { refreshing = false })
+        Promise.all([loadData(true), refreshBallot(true), catalogWanted.current ? loadCatalog() : null]).finally(() => { refreshing = false })
       }
       pulling = false
     }
@@ -278,7 +284,7 @@ export default function EplApp({ token }) {
       document.removeEventListener('touchend', onTouchEnd)
       if (indicator?.parentNode) indicator.parentNode.removeChild(indicator)
     }
-  }, [loadData, loadCatalog])
+  }, [loadData, loadCatalog, refreshBallot])
 
   const idx = useMemo(() => (data ? indexData(data) : null), [data])
   const me = data?.me
@@ -291,13 +297,14 @@ export default function EplApp({ token }) {
   const ctx = useMemo(() => ({
     data, idx, me, record, api, toast, setTab, token,
     reload: () => loadData(true),
-    catalog, loadCatalog,
+    catalog, loadCatalog, ballot,
+    openVote: () => { try { localStorage.setItem('epl-songs-view', 'vote') } catch {} setTab('songs') },
     openShow: (id) => push({ type: 'show', id }),
     openSetlist: (id) => push({ type: 'setlist', id }),
     openPerson: (rec, type) => setPerson({ record: rec, type }),
     openPractice: (id) => setPracticeId(id),
     openProfile: () => setProfileOpen(true),
-  }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, push])
+  }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, ballot, push])
 
   if (linkProblem) return (
     <CenteredMessage title="This link isn't working">
