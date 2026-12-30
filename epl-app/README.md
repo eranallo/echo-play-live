@@ -105,6 +105,9 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
   `SONGS` gets a record with title, artist, album, year and length, marked
   Untouched, with a note of who added it. Key, BPM and tunings are left for a
   person. `Pipeline Status` is never set, because that queues a pipeline run.
+  Apple's song search leaves out songs marked explicit, so the likely bands'
+  full song lists are searched as well. Apple also cuts off a server that asks
+  too often; the search then answers with `SONGS` only and says so.
 - **Spotify.** Each song on the ballot has a Spotify button, and the song page
   links there too. Both open the link in `SONGS` → `Spotify`; a song with no
   link opens a Spotify search for its title and artist (`spotifyHref` in

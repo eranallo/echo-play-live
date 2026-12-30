@@ -232,25 +232,28 @@ function AddSongs({ onClose }) {
             <SearchBox label="Find a song" placeholder="Song and artist" value={q} onChange={setQ} />
             {text.length >= 2 && found?.q !== text && <p className="row-sub" aria-busy="true"><span className="spinner spinner-small" /> Searching…</p>}
             {found?.error && <p className="row-sub">{found.error}</p>}
-            {found?.songs?.length > 0 && (
-              <ul className="rows link-list">
-                {found.songs.map(s => {
-                  const key = s.songId || s.trackId
-                  const there = s.songId && onBallot.has(s.songId)
-                  return (
-                    <li key={key}>
-                      <button className="row row-plain" disabled={there || !!busy} onClick={() => add(key, s.songId ? { songId: s.songId } : { trackId: s.trackId })}>
-                        <span><span className="row-title">{s.title}</span><span className="row-sub">{[s.artist, s.album, s.year, fmtDur(s.seconds)].filter(Boolean).join(' · ')}</span></span>
-                        <span className="row-end">{there ? 'On the ballot' : busy === key ? <span className="spinner spinner-small" /> : <Plus className="vote-plus" aria-label="Add" />}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
+            {[['Songs we already have', found?.songs?.filter(s => s.songId)], ['Not in our songs yet', found?.songs?.filter(s => !s.songId)]].map(([heading, list]) => list?.length > 0 && (
+              <div key={heading} className="add-group">
+                <span className="label">{heading}</span>
+                <ul className="rows link-list">
+                  {list.map(s => {
+                    const key = s.songId || s.trackId
+                    const there = s.songId && onBallot.has(s.songId)
+                    return (
+                      <li key={key}>
+                        <button className="row row-plain" disabled={there || !!busy} onClick={() => add(key, s.songId ? { songId: s.songId } : { trackId: s.trackId })}>
+                          <span><span className="row-title">{s.title}</span><span className="row-sub">{[s.artist, s.album, s.year, fmtDur(s.seconds)].filter(Boolean).join(' · ')}</span></span>
+                          <span className="row-end">{there ? 'On the ballot' : busy === key ? <span className="spinner spinner-small" /> : <Plus className="vote-plus" aria-label="Add" />}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
             {found?.songs && !found.songs.length && <p className="row-sub">Nothing found for “{found.q}”.</p>}
             {found?.appleDown && <p className="row-sub">Only searched Echo Play Live's songs. The wider search isn't answering right now.</p>}
-            {found && <button type="button" className="text-link" onClick={() => { setByHand(true); setHand({ title: text, artist: '' }) }}>Can't find it? Type it in</button>}
+            {found && <p className="row-sub">Not the right one? Search the song and the band together, or <button type="button" className="text-link" onClick={() => { setByHand(true); setHand({ title: text, artist: '' }) }}>type it in yourself</button>.</p>}
           </div>
         )}
         {mine.length > 0 && (

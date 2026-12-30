@@ -940,6 +940,8 @@ button.song-row:active { background: var(--hover); }
 .vote-scores button:active { transform: scale(0.96); }
 .vote-scores button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
 .add-songs { min-height: 72svh; }
+.add-group { display: grid; gap: 0.5rem; }
+.add-group + .add-group { margin-top: 0.7rem; }
 .vote-plus { width: 1.25rem; height: 1.25rem; color: var(--accent); }
 .row:disabled { cursor: default; opacity: 0.6; }
 .spinner-small { display: inline-block; width: 0.9rem; height: 0.9rem; vertical-align: -2px; }

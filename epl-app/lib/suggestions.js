@@ -23,18 +23,23 @@ export class SuggestionError extends Error {
 
 // --- Apple's song search ----------------------------------------------------
 
-async function apple(path, params) {
+async function appleRaw(path, params, ms = 8000) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
+  const timer = setTimeout(() => ctrl.abort(), ms);
   try {
     const res = await fetch(`${APPLE_ROOT}/${path}?${new URLSearchParams({ country: 'US', entity: 'song', ...params })}`, { signal: ctrl.signal });
     if (!res.ok) throw new Error(`Apple song search: HTTP ${res.status}`);
-    const json = await res.json();
-    return (json.results || []).filter(r => r.trackId && r.trackName && r.artistName);
+    return (await res.json()).results || [];
   } finally {
     clearTimeout(timer);
   }
 }
+
+// Karaoke tracks, lullabies and the like: never the song someone means.
+const SOUNDALIKE = /karaoke|lullab|in the style of|originally performed|made famous|tribute to|vitamin string|8-?\s?bit|piano dreamers|ringtone|[([][^)\]]*\bcover\b/i;
+
+const apple = async (path, params, ms) => (await appleRaw(path, params, ms))
+  .filter(r => r.trackId && r.trackName && r.artistName && !SOUNDALIKE.test(`${r.trackName} ${r.artistName} ${r.collectionName || ''}`));
 
 const REMASTER = /\s*(?:[([]|-\s)\s*(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
 
@@ -57,30 +62,101 @@ function distance(r) {
     + (/\b(deluxe|expanded|anniversary|edition|single|ep)\b/i.test(album) ? 1 : 0);
 }
 
+// Apple's song search leaves out every song marked explicit, whatever it's
+// asked for (seen 29 Dec 2026: "The Drug in Me Is You" brought back only
+// covers of it). A band's own list does have all its songs, so the likely
+// bands' lists are searched too. Those are the ones Apple's artist search
+// finds, which works from a song title as well, and any whose name or album
+// was typed. It's extra: if a list is slow or fails, the ordinary search
+// still answers.
+const songsBy = (artistId) => cached(`apple:artist:${artistId}`, 60 * 60 * 1000, () => apple('lookup', { id: String(artistId), limit: '200' }, 5000));
+
+// Was this song's title typed, with or without the band?
+function titleTyped(typed, r) {
+  const title = plainTitle(r.trackName), artist = plainArtist(r.artistName);
+  return typed.startsWith(title) || typed === `${artist} ${title}` || (typed !== artist && title.startsWith(typed));
+}
+
+async function songsByLikelyArtists(q, plainSearch) {
+  const matching = matcher(q);
+  const [named, plain] = await Promise.all([
+    appleRaw('search', { term: q, entity: 'musicArtist', limit: '3' }, 5000),
+    plainSearch,
+  ]);
+  // Already there? Then don't ask for more: Apple cuts off a server that asks
+  // too often (about 100 times in 25 seconds did it).
+  const isNamed = new Set(named.map(a => a.artistId));
+  const there = plain.filter(r => isNamed.has(r.artistId) && titleTyped(plainWords(q), r));
+  if (there.length) return { songs: there };
+  const onAlbum = plain.filter(r => matching(r.collectionName, r.artistName));
+  const ids = [...new Set([...onAlbum.slice(0, 1), ...named].map(a => a.artistId).filter(Boolean))].slice(0, 3);
+  const lists = await Promise.allSettled(ids.map(songsBy));
+  const failed = lists.find(l => l.reason);
+  return { songs: lists.flatMap(l => l.value || []).filter(r => matching(r.trackName, r.artistName)), failed: failed?.reason };
+}
+
 // Songs matching what someone typed: one line per song, from the release
-// closest to the original, in the order Apple ranked them.
+// closest to the original. Songs whose title was typed come first when they're
+// by a band Apple's artist search named, since the rest are often covers.
 function searchApple(q) {
-  return cached(`apple:${q.toLowerCase()}`, 10 * 60 * 1000, async () => {
-    const bySong = new Map();
-    for (const r of await apple('search', { term: q, limit: '50' })) {
-      const key = `${plainTitle(r.trackName)}|${plainArtist(r.artistName)}`;
-      const best = bySong.get(key);
-      const closer = !best || distance(r) - distance(best) || (r.releaseDate || '').localeCompare(best.releaseDate || '');
-      if (!best || closer < 0) bySong.set(key, r);
+  const key = `apple:${q.toLowerCase()}`;
+  return cached(key, 10 * 60 * 1000, async () => {
+    const plainSearch = apple('search', { term: q, limit: '50' });
+    const [plain, { songs: extra, failed }] = await Promise.all([
+      plainSearch,
+      songsByLikelyArtists(q, plainSearch).catch(failed => ({ songs: [], failed })),
+    ]);
+    // Not kept when part of it failed, so the next search tries again.
+    if (failed) { console.error(failed.message); setTimeout(() => forget(key)); }
+    const typed = plainWords(q);
+    const inOrder = extra.filter(r => titleTyped(typed, r));
+    // Then Apple's own order. A band's list goes in where Apple first names it.
+    const placed = new Set();
+    for (const r of plain) {
+      if (!placed.has(r.artistId)) { placed.add(r.artistId); inOrder.push(...extra.filter(x => x.artistId === r.artistId)); }
+      inOrder.push(r);
     }
-    return [...bySong.values()].slice(0, 10).map(fromApple);
+    const unplaced = extra.filter(x => !placed.has(x.artistId));
+    // A band with nothing but explicit songs is never named, so it goes first.
+    inOrder.unshift(...unplaced.filter(x => titleTyped(typed, x) || typed.includes(plainArtist(x.artistName))));
+
+    const bySong = new Map();
+    for (const r of inOrder) {
+      const song = `${plainTitle(r.trackName)}|${plainArtist(r.artistName)}`;
+      const best = bySong.get(song);
+      const closer = !best || distance(r) - distance(best) || (r.releaseDate || '').localeCompare(best.releaseDate || '');
+      if (!best || closer < 0) bySong.set(song, r);
+    }
+    return [...bySong.values()].slice(0, 25).map(fromApple);
   });
 }
 
 // --- is it already in SONGS? ------------------------------------------------
 
+// "R.E.M." is one word, the way people type it.
 const plainWords = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  .replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  .replace(/(?<![\p{L}\p{N}])(?:\p{L}\.)+\p{L}(?![\p{L}\p{N}])\.?/gu, m => m.replace(/\./g, '')).replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // "The Middle (Live)" and "Cute Without The 'E' - Remastered" are the same
 // song to a cover band.
 const plainTitle = (s) => plainWords(String(s || '').replace(/\s*[([].*$/, '').replace(/\s+-\s+.*$/, '')) || plainWords(s);
 // SONGS lists several artists as "A;B".
 const plainArtist = (s) => plainWords(String(s || '').split(/;|\bfeat\.?\b|\bft\.?\b/i)[0]).replace(/^the /, '');
+
+// Does a song match what was typed? Every word has to be there, as the start
+// of a word or run together ("blink182", "3oh3"), but the little ones people
+// misremember ("Killing in the Name of") don't have to be.
+const LITTLE = new Set(['a', 'an', 'and', 'by', 'in', 'of', 'on', 'the', 'to']);
+function matcher(q) {
+  const plain = (x) => plainWords(x).replace(/\bremaster(ed)?\b/g, ' '); // or "REM" finds every remaster
+  const all = plain(q).split(' ').filter(Boolean);
+  const main = all.filter(w => !LITTLE.has(w));
+  const words = main.length ? main : all;
+  return (title, artist) => {
+    const text = ` ${plain(`${title || ''} ${artist || ''}`).replace(/ +/g, ' ').trim()}`;
+    const joined = text.replace(/ /g, '');
+    return words.length > 0 && words.every(w => text.includes(` ${w}`) || (w.length > 3 && joined.includes(w)));
+  };
+}
 
 /** The SONGS record for a title and artist, however they're punctuated, or null. */
 export function findSong(songs, title, artist) {
@@ -102,13 +178,13 @@ export async function searchSongs(q) {
     cached('catalog:search', 10 * 60 * 1000, () => fetchTable('SONGS', { fields: VISIBLE_FIELDS.SONGS })),
     searchApple(q).catch(e => { console.error(e.message); return null; }),
   ]);
-  const words = plainWords(q).split(' ').filter(Boolean);
-  const first = (s) => (plainWords(s.fields['Song Title']).startsWith(words.join(' ')) ? 0 : 1);
-  const ours = !words.length ? [] : songs
-    .filter(s => s.fields?.['Song Title'])
-    .filter(s => { const hay = plainWords(`${s.fields['Song Title']} ${s.fields['Artist'] || ''}`); return words.every(w => hay.includes(w)); })
+  const matching = matcher(q), typed = plainWords(q);
+  // A band's songs when its name was typed, then titles that start that way.
+  const first = (s) => (plainArtist(s.fields['Artist']) === typed.replace(/^the /, '') ? 0 : plainWords(s.fields['Song Title']).startsWith(typed) ? 1 : 2);
+  const ours = songs
+    .filter(s => s.fields?.['Song Title'] && matching(s.fields['Song Title'], s.fields['Artist']))
     .sort((a, b) => first(a) - first(b) || a.fields['Song Title'].localeCompare(b.fields['Song Title']))
-    .slice(0, 12);
+    .slice(0, 60);
   const theirs = [];
   for (const a of apple || []) {
     const have = findSong(songs, a.title, a.artist);
