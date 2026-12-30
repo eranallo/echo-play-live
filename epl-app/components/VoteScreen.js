@@ -21,6 +21,10 @@ export default function VoteScreen() {
   return <Ballot />
 }
 
+// A limit of 100 or more in Airtable is there to mean "no limit", so the
+// number isn't shown.
+const hasLimit = (adding) => adding.limit < 100
+
 function SearchBox({ value, onChange, placeholder, label, autoFocus }) {
   return (
     <label className="vote-search">
@@ -106,7 +110,7 @@ function Ballot() {
         <p className="row-sub">The app keeps everyone's scores hidden until voting closes. Then all {round.voters.length} of you see the ranking and who gave what. You can change a score any time before that.</p>
         {canAdd && (
           <button className="button button-tinted button-block" onClick={() => setAddingOpen(true)}>
-            <Plus aria-hidden="true" />Add a song<span className="vote-added">{adding.mine.length} of {adding.limit} added</span>
+            <Plus aria-hidden="true" />Add a song<span className="vote-added">{adding.mine.length}{hasLimit(adding) && ` of ${adding.limit}`} added</span>
           </button>
         )}
       </section>
@@ -216,7 +220,7 @@ function AddSongs({ onClose }) {
       {/* Tall, with the search at the top, so a phone's keyboard doesn't cover what it finds. */}
       <div className="add-songs">
         <h2>Add a song</h2>
-        <p className="row-sub">You've added {adding.mine.length} of {adding.limit}. You can add songs until {fmtDeadlineTime(adding.until)}.</p>
+        <p className="row-sub">{hasLimit(adding) ? `You've added ${adding.mine.length} of ${adding.limit}. You can add songs` : 'Add as many songs as you like'} until {fmtDeadlineTime(adding.until)}.</p>
 
         {error && <p className="form-error" role="alert" style={{ marginTop: '0.9rem' }}>{error}</p>}
 
@@ -258,7 +262,7 @@ function AddSongs({ onClose }) {
         )}
         {mine.length > 0 && (
           <div className="sheet-section">
-            <span className="label">Songs you added</span>
+            <span className="label">Songs you added ({mine.length})</span>
             <ul className="rows link-list">
               {mine.map(s => (
                 <li key={s.id} className="row row-plain">

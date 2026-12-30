@@ -89,7 +89,7 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
 | Round, Band | The title, and the band it's for |
 | Opens, Closes | Voting runs between these. Missing either one, it stays hidden |
 | Add Songs Until | Voters can add songs until then. Leave empty for no adding |
-| Songs Each Can Add | The most each voter can add |
+| Songs Each Can Add | The most each voter can add. For no limit put 999, which the app doesn't show. Empty turns adding off |
 | Songs | The songs it starts with |
 | Voters | Who gets a ballot |
 
