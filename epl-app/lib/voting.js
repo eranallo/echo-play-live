@@ -1,10 +1,11 @@
-// Song voting: which rounds a member is in, their own ballots, and the results.
+// Song voting: which rounds a member is in, their own ballots, and how the
+// songs are ranking.
 //
-// Votes are secret until the round closes, and this file is where that is
-// kept. They never go through /api/me, which sends its tables to everyone.
-// While a round is open a member is only ever sent their own scores; the
-// rest are read from Airtable only once the round's closing time has passed,
-// by the server's clock.
+// Votes are anonymous, and this file is where that is kept. They never go
+// through /api/me, which sends its tables to everyone. A member is only ever
+// sent their own scores. Of everyone else's they get each song's average and
+// how many people scored it, never who gave what, before or after the round
+// closes (roundRanking).
 //
 // Three tables, written so the next vote needs a new record and no code:
 //   VOTING ROUNDS     one row per vote: its dates, starting songs, voters.
@@ -16,7 +17,7 @@ import { createHash } from 'crypto';
 import { airtableRaw, fetchTable } from './airtable';
 import { cached, forget } from './cache';
 import { VISIBLE_FIELDS } from './visibility';
-import { isScore } from './scores';
+import { isScore, MIN_TO_RANK } from './scores';
 
 const ROUNDS = 'VOTING ROUNDS';
 const VOTES = 'SONG VOTES';
@@ -47,8 +48,8 @@ async function readRounds() {
 
 /**
  * 'draft' | 'soon' | 'open' | 'closed'. A round missing either date, or with
- * them the wrong way round, stays a draft: it is never opened, and its votes
- * are never shown, on a guess.
+ * them the wrong way round, stays a draft: it is never opened, and its
+ * ranking is never shown, on a guess.
  */
 export function roundState(round, now = Date.now()) {
   if (!round.opens || !round.closes || round.closes <= round.opens) return 'draft';
@@ -165,40 +166,49 @@ export async function ownVotes(person, rounds) {
 }
 
 /**
- * Everyone's scores, ranked. Refuses unless the round has closed.
+ * How the songs are ranking, while a round is open and after it closes, with
+ * nobody's name on anything: [{ id, place, average, count }].
+ */
+// Open and closed are kept apart, so the final ranking is never one read a few
+// seconds before the last scores came in.
+const rankingKey = (roundId, state) => `voting-ranking:${roundId}:${state}`;
+export async function roundRanking(round, songs) {
+  const state = roundState(round);
+  if (state !== 'open' && state !== 'closed') throw new Error('This vote has no ranking yet');
+  const rows = await cached(rankingKey(round.id, state), TTL_MS, () => readVotes(`${round.id}:`));
+  const voters = new Set(round.voters);
+  const bySong = new Map(songs.map(s => [s.id, new Map()]));
+  for (const r of rows) {
+    const [, memberId, songId] = r.fields.Key.split(':');
+    // By member, so a row that got doubled counts once.
+    if (voters.has(memberId) && isScore(r.fields.Score)) bySong.get(songId)?.set(memberId, r.fields.Score);
+  }
+  return rankSongs(songs, new Map([...bySong].map(([id, scores]) => [id, [...scores.values()]])));
+}
+
+/**
  * Songs rank by average; ties go to the most 5s, then the fewest 1s, and
  * songs still level share a place. Someone who skipped a song isn't counted
  * in its average.
+ *
+ * A song scored by fewer than MIN_TO_RANK people gets no average or place.
+ * With two scores in, either of those people could work out the other's.
+ * Those songs come last, by title, so their order gives nothing away either.
  */
-export async function roundResults(round, songs) {
-  if (roundState(round) !== 'closed') throw new Error('Results are hidden until voting closes');
-  const rows = await cached(`voting-results:${round.id}:${round.closes}`, TTL_MS, () => readVotes(`${round.id}:`));
-  const voters = new Set(round.voters);
-  const bySong = new Map(songs.map(s => [s.id, {}]));
-  for (const r of rows) {
-    const [, memberId, songId] = r.fields.Key.split(':');
-    if (voters.has(memberId) && bySong.has(songId) && isScore(r.fields.Score)) bySong.get(songId)[memberId] = r.fields.Score;
-  }
-  return rankSongs(songs, bySong);
-}
-
 export function rankSongs(songs, bySong) {
   const count = (scores, n) => scores.filter(s => s === n).length;
   const rows = songs.map(s => {
-    const scores = bySong.get(s.id) || {};
-    const list = Object.values(scores);
-    return {
-      id: s.id, title: s.fields['Song Title'], scores,
-      average: list.length ? list.reduce((a, b) => a + b, 0) / list.length : null,
-      fives: count(list, 5), ones: count(list, 1),
-    };
+    const scores = bySong.get(s.id) || [];
+    const row = { id: s.id, title: s.fields['Song Title'], count: scores.length };
+    if (scores.length < MIN_TO_RANK) return { ...row, average: null, fives: 0, ones: 0 };
+    return { ...row, average: scores.reduce((a, b) => a + b, 0) / scores.length, fives: count(scores, 5), ones: count(scores, 1) };
   });
   const level = (a, b) => (b.average ?? 0) - (a.average ?? 0) || b.fives - a.fives || a.ones - b.ones;
   rows.sort((a, b) => level(a, b) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
   let place = 0;
   return rows.map((row, i) => {
     if (i === 0 || level(rows[i - 1], row) !== 0) place = i + 1;
-    return { id: row.id, place: row.average == null ? null : place, average: row.average, scores: row.scores };
+    return { id: row.id, place: row.average == null ? null : place, average: row.average, count: row.count };
   });
 }
 
@@ -237,4 +247,5 @@ export async function saveVotes(person, round, votes, songs) {
     err.statusCode = result.status;
     throw err;
   }
+  forget(rankingKey(round.id, 'open'));
 }

@@ -56,7 +56,7 @@ export function voteToDo(ballot, bandName) {
 }
 
 const isOpen = (ballot) => ballot?.round.state === 'open'
-const EMPTY = { round: null, songs: [], votes: {}, added: [], adding: null, results: null }
+const EMPTY = { round: null, songs: [], votes: {}, added: [], adding: null, ranking: null }
 const countUnsaved = (unsaved) => Object.values(unsaved).reduce((n, votes) => n + Object.keys(votes).length, 0)
 
 /**
@@ -85,8 +85,8 @@ export function useBallot({ api, token, toast, enabled }) {
   const refresh = useCallback(async (fresh = false) => {
     if (!enabled) return
     const started = Date.now()
-    // Results don't change once they're in, so only a pull to refresh asks again.
-    const have = fresh ? [] : now.current.server.filter(b => b.results).map(b => b.round.id)
+    // A closed vote's ranking doesn't change, so only a pull to refresh asks again.
+    const have = fresh ? [] : now.current.server.filter(b => b.ranking).map(b => b.round.id)
     try {
       const res = await api(`/api/votes?all=1${fresh ? '&fresh=1' : ''}${have.length ? `&have=${have.join()}` : ''}`)
       const json = await res.json()

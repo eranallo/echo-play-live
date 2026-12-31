@@ -1,11 +1,13 @@
-// Song voting (lib/voting.js explains how ballots are kept apart).
+// Song voting (lib/voting.js explains how votes are kept anonymous).
 //
 //   GET  /api/votes?all=1   { ballots: [...] }, one for each band the member
-//                     votes with. While a vote is open: its songs and their
-//                     own scores, nobody else's. Once it closes: the ranking
-//                     and everyone's scores. Empty for anyone who doesn't
-//                     vote. &have=<round ids> names closed votes the phone
-//                     already has the results of, so they aren't sent again.
+//                     votes with: its songs and their own scores, nobody
+//                     else's. Once it closes, the ranking too. Empty for
+//                     anyone who doesn't vote. &have=<round ids> names closed
+//                     votes the phone already has, so they aren't sent again.
+//   GET  /api/votes?ranking=<round id>   { ranking: [...] }, how the songs are
+//                     doing so far. Asked for when someone looks, because it
+//                     reads every score in the vote.
 //   POST /api/votes   { roundId, votes: { songId: 1-5 or null } }, up to ten
 //                     at a time. Who is voting comes from the personal link,
 //                     so nobody can vote as someone else.
@@ -15,7 +17,7 @@ import { requirePerson } from '../../lib/identity';
 import { isScore } from '../../lib/scores';
 import {
   MAX_VOTES_PER_SAVE, isRecordId, roundsFor, votersRound, addingOpen, ballotOf, ballotsOf, songsById,
-  ballotOrder, ownVotes, roundResults, saveVotes,
+  ballotOrder, ownVotes, roundRanking, saveVotes,
 } from '../../lib/voting';
 import { onlyArtist } from '../../lib/suggestions';
 
@@ -27,7 +29,8 @@ export default async function handler(req, res) {
   if (!person) return;
 
   try {
-    return req.method === 'GET' ? await getBallots(req, res, person) : await postVotes(req, res, person);
+    if (req.method === 'POST') return await postVotes(req, res, person);
+    return req.query.ranking ? await getRanking(req, res, person) : await getBallots(req, res, person);
   } catch (e) {
     console.error('Song voting failed:', e.message);
     return res.status(503).json({ error: 'Voting is unavailable right now' });
@@ -43,7 +46,7 @@ async function getBallots(req, res, person) {
   const contents = await ballotsOf(wanted, { fresh });
   const [songs, votes] = await Promise.all([
     songsById(contents.flatMap(c => c.ids)),
-    ownVotes(person, wanted.filter(r => r.state === 'open')),
+    ownVotes(person, wanted),
   ]);
   const byId = new Map(songs.map(s => [s.id, s]));
 
@@ -53,7 +56,7 @@ async function getBallots(req, res, person) {
     const content = contents[wanted.indexOf(round)];
     if (!content) return { round: shown, kept: true };
     const list = content.ids.map(songId => byId.get(songId)).filter(Boolean);
-    if (state !== 'open') return { round: shown, songs: list, results: await roundResults(round, list) };
+    if (state !== 'open') return { round: shown, songs: list, votes: votes[id], ranking: await roundRanking(round, list) };
     return {
       round: shown,
       songs: ballotOrder(list, id, person.id),
@@ -70,6 +73,14 @@ async function getBallots(req, res, person) {
   // A phone still running the app from before there was more than one vote
   // asks without "all", and gets the one that closes first.
   return res.status(200).json(req.query.all === '1' ? { ballots } : ballots[0] || { round: null });
+}
+
+async function getRanking(req, res, person) {
+  const round = isRecordId(req.query.ranking) ? await votersRound(person, req.query.ranking) : null;
+  if (!round) return res.status(403).json({ error: "You're not voting in this round" });
+  if (!['open', 'closed'].includes(round.state)) return res.status(409).json({ error: "This vote isn't open yet" });
+  const { ids } = await ballotOf(round);
+  return res.status(200).json({ ranking: await roundRanking(round, await songsById(ids)) });
 }
 
 async function postVotes(req, res, person) {

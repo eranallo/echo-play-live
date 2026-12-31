@@ -99,8 +99,8 @@ A Library / Setlists switch. The library is built from SONGS:
 ## Song votes
 
 A band votes on songs under Songs → Vote. Members in the vote score each song
-1 to 5; when voting closes, the same place shows the ranking and who gave what.
-Nobody else sees the tab.
+1 to 5, and **Rankings** shows how the songs are doing at any time. When voting
+closes, the same place shows the final ranking. Nobody else sees the tab.
 
 Several bands can vote at once. Someone in more than one vote picks the band at
 the top of the tab, and Home has a reminder for each vote they haven't
@@ -119,11 +119,14 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
 | Songs | The songs it starts with |
 | Voters | Who gets a ballot. Being in the band isn't enough, so list everyone |
 
-- **Votes are private while voting is open.** They come from `/api/votes`,
-  never `/api/me` (which sends the same tables to everyone), and the server
-  only reads other people's scores after `Closes` has passed. Scores are
-  plain rows in Airtable's `SONG VOTES`, so anyone who can open the base can
-  see them there at any time.
+- **Votes are anonymous in the app.** They come from `/api/votes`, never
+  `/api/me` (which sends the same tables to everyone). A member is sent their
+  own scores, plus each song's average and how many people scored it, and
+  never who gave what, even after voting closes. A song has no average or
+  place until 3 people have scored it (`MIN_TO_RANK` in `lib/scores.js`),
+  because with 2 either could work out the other's score. So a vote with
+  fewer than 3 voters never shows a ranking. Scores are plain rows with names
+  in Airtable's `SONG VOTES`, so anyone who can open the base can see them.
 - `SONG VOTES` has one row per member per song, matched on `Key`
   (`round:member:song`). Don't edit that field.
 - **Adding songs.** A search covers `SONGS` and Apple's public song search
