@@ -825,6 +825,7 @@ button.song-row:active { background: var(--hover); }
   font-size: 0.75rem;
   font-weight: 650;
 }
+h3.song-group-head { font-family: inherit; letter-spacing: normal; line-height: inherit; }
 .song-group-head > span:first-child { display: inline-flex; align-items: center; gap: 0.45rem; }
 .song-group-head strong { color: var(--text); font-size: 0.9375rem; font-weight: 750; }
 .song-group-eyebrow { font-size: 0.6875rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -950,6 +951,9 @@ button.song-row:active { background: var(--hover); }
 .vote-search .input { margin-top: 0; padding-left: 2.4rem; }
 .content > .vote-search .input { background: var(--card); box-shadow: var(--shadow-card); }
 
+.vote-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.vote-sort > span { margin-right: 0.15rem; color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+.vote-sort .chip { min-height: 2.25rem; padding-inline: 0.65rem; }
 .vote-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.55rem 0.75rem; padding: 0.8rem 1.05rem 0.9rem; }
 .vote-song { text-align: left; }
 .vote-side { display: grid; justify-items: end; align-content: start; gap: 0.25rem; }

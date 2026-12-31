@@ -11,7 +11,10 @@ import { SongModal, useSongAnswers } from './SetlistsScreen'
 import { bandRoster, knowledgeIndex, SONG_STATUS } from '../lib/derive'
 import { fmtDur, matches, plural, spotifyHref } from '../lib/format'
 import { MIN_TO_RANK, SCORES, SCORE_WORD } from '../lib/scores'
+import { albumName, oneArtist, sortBallot, sortsFor } from '../lib/voteSort'
 import { canAddSongs, fmtDeadline, fmtDeadlineTime, scoredCount } from './useBallot'
+
+const SORT_KEY = 'epl-vote-sort'
 
 export default function VoteScreen() {
   const { ballot } = useApp()
@@ -94,6 +97,8 @@ function Ballot() {
   const [show, setShow] = useState('todo') // 'todo' | 'all' | 'ranking'
   const [q, setQ] = useState('')
   const [addingOpen, setAddingOpen] = useState(false)
+  // Kept on this phone, for every band's vote.
+  const [picked, setPicked] = useState(() => { try { return localStorage.getItem(SORT_KEY) } catch { return null } })
   // Songs already scored when this list was opened. "To score" leaves those
   // out, but a song you score now stays put instead of vanishing mid-tap.
   const [before, setBefore] = useState(() => new Set(songs.filter(s => votes[s.id]).map(s => s.id)))
@@ -105,6 +110,10 @@ function Ballot() {
   const list = show === 'ranking' ? [] : show === 'todo'
     ? songs.filter(s => !before.has(s.id))
     : songs.filter(s => matches(q, s.fields['Song Title'], s.fields['Artist']))
+  const sorts = useMemo(() => sortsFor(songs), [songs])
+  const grouped = useMemo(() => oneArtist(songs), [songs])
+  const sort = sorts.some(([key]) => key === picked) ? picked : 'shuffled'
+  const groups = sortBallot(list, sort, { grouped })
   const bandName = idx.get('BANDS', round.band)?.fields['Band Name']
   const canAdd = canAddSongs(ballot)
 
@@ -113,6 +122,7 @@ function Ballot() {
     setQ('')
     setBefore(new Set(songs.filter(s => votes[s.id]).map(s => s.id)))
   }
+  const sortBy = (key) => { setPicked(key); try { localStorage.setItem(SORT_KEY, key) } catch {} }
   const about = (s) => {
     const inBand = (s.fields['Performed By'] || []).includes(round.band)
     return adding?.mine.includes(s.id) ? 'You added this'
@@ -157,12 +167,30 @@ function Ballot() {
       {show === 'ranking' && <RankingSoFar onOpen={openSong} />}
       {show === 'all' && <SearchBox label="Search the ballot" placeholder="Song or artist" value={q} onChange={setQ} />}
 
-      {list.length > 0 && (
-        <section className="panel">
-          <ul className="rows">
-            {list.map(s => <SongToScore key={s.id} song={s} about={about(s)} value={votes[s.id]} onScore={ballot.score} onOpen={openSong} />)}
-          </ul>
-        </section>
+      {(list.length > 1 || q) && (
+        <div className="vote-sort" role="group" aria-label="Sort songs by">
+          <span aria-hidden="true">Sort</span>
+          {sorts.map(([key, label]) => <button key={key} className="chip" aria-pressed={sort === key} onClick={() => sortBy(key)}>{label}</button>)}
+        </div>
+      )}
+
+      {/* One wrapper, so a search doesn't fade each album in again. */}
+      {groups.length > 0 && (
+        <div className="song-list">
+          {groups.map(g => (
+            <section className="panel" key={g.key}>
+              {g.heading && (
+                <h3 className="song-group-head">
+                  <span><strong>{g.heading}</strong>{g.year && <span className="num">{g.year}</span>}</span>
+                  <span className="num">{plural(g.songs.length, 'song')}</span>
+                </h3>
+              )}
+              <ul className="rows">
+                {g.songs.map(s => <SongToScore key={s.id} song={s} album={sort === 'album' && !grouped ? albumName(s) : null} about={about(s)} value={votes[s.id]} onScore={ballot.score} onOpen={openSong} />)}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
       {list.length === 0 && q && <section className="panel"><p className="empty">No songs match “{q}”.</p></section>}
       {show === 'todo' && left === 0 && (
@@ -175,13 +203,13 @@ function Ballot() {
   )
 }
 
-function SongToScore({ song, about, value, onScore, onOpen }) {
+function SongToScore({ song, album, about, value, onScore, onOpen }) {
   const title = song.fields['Song Title']
   return (
     <li className="vote-row">
       <button className="vote-song" onClick={() => onOpen(song.id)} aria-label={`${title}, song details`}>
         <span className="row-title">{title}</span>
-        <span className="row-sub">{[song.fields['Artist'], about].filter(Boolean).join(' · ')}</span>
+        <span className="row-sub">{[song.fields['Artist'], album, about].filter(Boolean).join(' · ')}</span>
       </button>
       <div className="vote-side">
         <a className="vote-listen" href={spotifyHref(song.fields)} target="_blank" rel="noopener noreferrer" aria-label={`Listen to ${title} on Spotify`}><Headphones aria-hidden="true" />Spotify</a>

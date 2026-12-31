@@ -102,6 +102,10 @@ A band votes on songs under Songs → Vote. Members in the vote score each song
 1 to 5, and **Rankings** shows how the songs are doing at any time. When voting
 closes, the same place shows the final ranking. Nobody else sees the tab.
 
+Songs start out shuffled, differently for each member, so the same ones aren't
+always scored last. Members can sort them A to Z, by artist or by album instead
+(`lib/voteSort.js`); a tribute band's albums run oldest first, with headings.
+
 Several bands can vote at once. Someone in more than one vote picks the band at
 the top of the tab, and Home has a reminder for each vote they haven't
 finished. Each vote keeps its own dates, songs and scores, so a song on two
