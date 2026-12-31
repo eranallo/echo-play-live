@@ -13,8 +13,11 @@ import { SetlistScreen } from './SetlistsScreen'
 import SongsScreen from './SongsScreen'
 import ShowScreen from './ShowScreen'
 import PracticeScreen, { PracticeModal } from './PracticeScreen'
-import { indexData, memberBands } from '../lib/derive'
-import { useBallot, forgetBallot } from './useBallot'
+import { indexData, memberBands, needsYou } from '../lib/derive'
+import { useBallot, forgetBallot, voteToDo } from './useBallot'
+import { useCaughtUp, forgetCaughtUp } from './CaughtUp'
+
+const NOTHING = []
 
 const TABS = [
   ['home', 'Home', House],
@@ -164,6 +167,7 @@ export default function EplApp({ token }) {
   const [toastMsg, setToastMsg] = useState(null)
   const [theme, setThemeState] = useState('light')
   const [savedAt, setSavedAt] = useState(null) // set when showing the saved copy because loading failed
+  const [complete, setComplete] = useState(false) // the latest load brought back every table
   // Every song in Airtable, fetched the first time someone opens the full
   // catalog and kept for the session.
   const [catalog, setCatalog] = useState({ status: 'idle', data: null })
@@ -180,15 +184,17 @@ export default function EplApp({ token }) {
   const loadData = useCallback(async (fresh = false) => {
     try {
       const res = await api(fresh ? '/api/me?fresh=1' : '/api/me')
-      if (res.status === 401) { forgetSaved(token); forgetBallot(token); setLinkProblem(true); return }
+      if (res.status === 401) { forgetSaved(token); forgetBallot(token); forgetCaughtUp(token); setLinkProblem(true); return }
       const json = await res.json()
       if (!res.ok || json.error) throw new Error(json.error || 'Could not load your schedule')
+      setComplete(!json.errors)
       // Per-table failures become a banner; the rest of the app still loads.
       if (json.errors) { setPartialErrors(json.errors); delete json.errors } else { setPartialErrors(null); writeSaved(token, json) }
       setData(json)
       setError(null)
       setSavedAt(null)
     } catch (e) {
+      setComplete(false)
       // No signal (or the server is down): fall back to the copy on this phone.
       const saved = readSaved(token)
       if (saved) { setData(d => d || saved.data); setSavedAt(saved.at); setError(null) }
@@ -237,7 +243,7 @@ export default function EplApp({ token }) {
 
   // The song votes this member is in. Separate from /api/me because votes
   // are private and /api/me is the same for everyone.
-  const { ballots, ballot, pick: pickBallot, refresh: refreshBallot } = useBallot({ api, token, toast, enabled: data?.me?.type === 'member' })
+  const { ballots, ballot, loaded: votesLoaded, pick: pickBallot, refresh: refreshBallot } = useBallot({ api, token, toast, enabled: data?.me?.type === 'member' })
 
   // Pull to refresh
   useEffect(() => {
@@ -289,6 +295,17 @@ export default function EplApp({ token }) {
   const me = data?.me
   const record = me && idx ? idx.get(me.type === 'member' ? 'MEMBERS' : 'CREW', me.id) : null
 
+  // "Needs you" on Home. Worked out here, not on Home, so finishing the last
+  // thing on another tab is noticed.
+  const toDo = useMemo(() => {
+    if (!record) return NOTHING
+    const votes = ballots.map(b => voteToDo(b, idx.get('BANDS', b.round.band)?.fields['Band Name'])).filter(Boolean)
+    return [...needsYou(data, me, record), ...votes]
+  }, [data, me, record, idx, ballots])
+  const { owed, seen } = useCaughtUp({ token, items: toDo, ready: complete && !!record && (me.type !== 'member' || votesLoaded), data, me, ballots })
+  // Hold the celebration while a sheet is over the page.
+  const celebrate = owed && !profileOpen && !person && !practiceId
+
   const setTab = useCallback((t) => { setTabState(t); setStack([]); window.scrollTo(0, 0) }, [])
   const push = useCallback((entry) => { setStack(s => [...s, entry]); window.scrollTo(0, 0) }, [])
   const pop = useCallback(() => { setStack(s => s.slice(0, -1)); window.scrollTo(0, 0) }, [])
@@ -296,7 +313,7 @@ export default function EplApp({ token }) {
   const ctx = useMemo(() => ({
     data, idx, me, record, api, toast, setTab, token,
     reload: () => loadData(true),
-    catalog, loadCatalog, ballots, ballot, pickBallot,
+    catalog, loadCatalog, ballots, ballot, pickBallot, toDo, celebrate, celebrated: seen,
     openVote: (roundId) => { pickBallot(roundId); try { localStorage.setItem('epl-songs-view', 'vote') } catch {} setTab('songs') },
     // The holds list is below the shows on the Calendar tab.
     openHolds: () => { setTab('calendar'); setTimeout(() => document.getElementById('holds')?.scrollIntoView(), 50) },
@@ -305,7 +322,7 @@ export default function EplApp({ token }) {
     openPerson: (rec, type) => setPerson({ record: rec, type }),
     openPractice: (id) => setPracticeId(id),
     openProfile: () => setProfileOpen(true),
-  }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, ballots, ballot, pickBallot, push])
+  }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, ballots, ballot, pickBallot, toDo, celebrate, seen, push])
 
   if (linkProblem) return (
     <CenteredMessage title="This link isn't working">

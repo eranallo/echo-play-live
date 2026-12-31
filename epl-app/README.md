@@ -96,6 +96,16 @@ A Library / Setlists switch. The library is built from SONGS:
 - A song's page adds band status, album / year / time signature / shorthand,
   and **Lyrics**, fetched one song at a time from `/api/songs?id=`.
 
+## Needs you, and getting through it
+
+Home lists what's waiting on a person: a conflict, dates on hold, a missing
+photo, a song vote. When they clear the last one, Home celebrates once, the
+next time they're on it (`components/CaughtUp.js`). It doesn't play again until
+something new comes in and is cleared too. It has to be earned: a vote that
+closed unfinished, or a hold Evan let go, doesn't count, and nothing plays while
+offline or when part of the data didn't load (`lib/caughtUp.js`). The phone
+keeps track of it, so nothing is stored in Airtable.
+
 ## Song votes
 
 A band votes on songs under Songs → Vote. Members in the vote score each song
@@ -260,6 +270,7 @@ pages/
 components/
   EplApp.js           loading, tabs, back stack, profile sheet, theme
   HomeScreen.js       needs you, next show, this week, upcoming
+  CaughtUp.js         the one-time celebration when nothing is left
   CalendarScreen.js   month view (Personal / Echo Play Live), coming up, holds, blackouts
   ShowScreen.js       call times, directions, lineup, crew, set, notes, weather
   PracticeScreen.js   practices: coming up, called off, who's needed

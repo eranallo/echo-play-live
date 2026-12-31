@@ -1057,6 +1057,20 @@ h3.song-group-head { font-family: inherit; letter-spacing: normal; line-height: 
 }
 .ptr-indicator.visible { transform: translateY(0); }
 
+.caught-up { display: flex; align-items: center; gap: 0.9rem; padding: 0.35rem 1.05rem 1.15rem; }
+.caught-up strong { display: block; font-size: 1.0625rem; }
+.caught-up-badge { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); animation: badge-pop 520ms var(--spring) 240ms both; }
+.caught-up-badge svg { width: 1.5rem; height: 1.5rem; stroke-width: 3; }
+@keyframes badge-pop { from { transform: scale(0.2) rotate(-35deg); opacity: 0; } }
+.confetti { position: fixed; z-index: 110; width: 0; height: 0; pointer-events: none; }
+.confetti i { position: absolute; left: -0.25rem; top: -0.25rem; width: 0.5rem; height: 0.8rem; border-radius: 0.12rem; opacity: 0; animation: confetti 2.7s both; }
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.3); animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1); }
+  28% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(calc(var(--turn) * 0.4)); animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6); }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.25), calc(var(--y) + var(--fall))) rotate(var(--turn)); }
+}
+
 .rise > * { animation: rise 320ms var(--ease) both; }
 .rise > :nth-child(2) { animation-delay: 40ms; }
 .rise > :nth-child(3) { animation-delay: 80ms; }

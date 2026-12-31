@@ -61,7 +61,8 @@ const countUnsaved = (unsaved) => Object.values(unsaved).reduce((n, votes) => n 
 
 /**
  * Returns `ballots`, every vote this member is in, and `ballot`, the one on
- * screen, which `pick(roundId)` changes. What `ballot` can do (score, add a
+ * screen, which `pick(roundId)` changes. `loaded` turns true once the server
+ * has answered; before that, `ballots` is the copy on this phone, if any. What `ballot` can do (score, add a
  * song) is done to that vote.
  */
 export function useBallot({ api, token, toast, enabled }) {
@@ -69,6 +70,7 @@ export function useBallot({ api, token, toast, enabled }) {
   const [unsaved, setUnsaved] = useState({}) // { roundId: { songId: score or null } } still to be saved
   const [stuck, setStuck] = useState(false) // the last save didn't get through
   const [pickedId, setPickedId] = useState(null)
+  const [loaded, setLoaded] = useState(false) // heard from the server since the app opened
   // The same things for code that runs between renders.
   const now = useRef({ server: [], unsaved: {}, sending: false, timer: null, tries: 0, sent: [], loadedAt: 0 })
 
@@ -103,6 +105,7 @@ export function useBallot({ api, token, toast, enabled }) {
       const still = Object.fromEntries(Object.entries(n.unsaved).filter(([id]) => open.has(id)))
       const lost = countUnsaved(n.unsaved) - countUnsaved(still)
       keep(next, still)
+      setLoaded(true)
       if (lost) { setStuck(false); toast(`Voting closed before ${plural(lost, 'score')} could save`) }
     } catch {} // no signal: the copy on this phone stays
   }, [api, enabled, keep, toast])
@@ -202,7 +205,7 @@ export function useBallot({ api, token, toast, enabled }) {
     const ballot = ballots.find(b => b.round.id === pickedId) || ballots[0] || EMPTY
     const roundId = ballot.round?.id
     return {
-      ballots, pick, refresh,
+      ballots, loaded, pick, refresh,
       ballot: {
         ...ballot,
         waiting: countUnsaved(unsaved), stuck, // whichever vote they're from
@@ -212,5 +215,5 @@ export function useBallot({ api, token, toast, enabled }) {
         removeSong: (songId) => suggest('DELETE', { songId, roundId }),
       },
     }
-  }, [server, unsaved, stuck, pickedId, pick, score, refresh, flush, suggest])
+  }, [server, unsaved, stuck, loaded, pickedId, pick, score, refresh, flush, suggest])
 }

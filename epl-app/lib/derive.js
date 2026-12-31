@@ -162,7 +162,7 @@ export function needsYou(data, me, record) {
     if (clash) items.push({ kind: 'conflict', key: 'c-' + show.id, show, blackout: clash })
   }
   const holds = holdsToAnswer(data, today)
-  if (holds.length) items.push({ kind: 'holds', key: 'holds', count: holds.length, first: holds[0] })
+  if (holds.length) items.push({ kind: 'holds', key: 'holds', count: holds.length, first: holds[0], ids: holds.map(h => h.id) })
   const photoField = me.type === 'member' ? 'Profile Photo' : 'Photo'
   if (!(record?.fields?.[photoField] || []).length) items.push({ kind: 'photo', key: 'photo' })
   return items
