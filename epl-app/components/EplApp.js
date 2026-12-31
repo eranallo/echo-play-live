@@ -298,6 +298,8 @@ export default function EplApp({ token }) {
     reload: () => loadData(true),
     catalog, loadCatalog, ballots, ballot, pickBallot,
     openVote: (roundId) => { pickBallot(roundId); try { localStorage.setItem('epl-songs-view', 'vote') } catch {} setTab('songs') },
+    // The holds list is below the shows on the Calendar tab.
+    openHolds: () => { setTab('calendar'); setTimeout(() => document.getElementById('holds')?.scrollIntoView(), 50) },
     openShow: (id) => push({ type: 'show', id }),
     openSetlist: (id) => push({ type: 'setlist', id }),
     openPerson: (rec, type) => setPerson({ record: rec, type }),

@@ -4,10 +4,14 @@
 // body, and only Date / End Date / Reason can be written. PATCH and DELETE
 // first check the record belongs to the caller. PATCH { free: date } takes that
 // one day out of whichever of the caller's blackouts cover it.
+//
+// Blacking out a show you're already down for is saved like any other date,
+// and Evan is told (lib/answers.js).
 
 import { airtableRaw, airtableRequest, methodGuard } from '../../lib/airtable';
 import { requirePerson } from '../../lib/identity';
 import { freeDay } from '../../lib/blackouts';
+import { reportBlackout } from '../../lib/answers';
 import { parseDate, toDateStr } from '../../lib/format';
 
 const TABLE = 'BLACKOUT DATES';
@@ -37,12 +41,28 @@ function cleanFields(input) {
 
 const linkField = (person) => (person.type === 'member' ? 'Member' : 'Crew');
 
-// Does this blackout record belong to the caller? { owned } or { status }.
+// Does this blackout record belong to the caller? { owned, fields } or { status }.
 async function checkOwner(person, recordId) {
   const { ok, status, data } = await airtableRaw(`${TABLE}/${recordId}`, { method: 'GET' });
   if (!ok) return { status: status === 404 ? 404 : status };
   const linked = data?.fields?.[linkField(person)];
-  return { owned: Array.isArray(linked) && linked.includes(person.id) };
+  return { owned: Array.isArray(linked) && linked.includes(person.id), fields: data?.fields };
+}
+
+// Save a blackout, then tell Evan about any show it lands on. The date is
+// saved either way; `told` is how many shows Evan was told about.
+async function save(res, person, path, init, had) {
+  try {
+    const { ok, status, data } = await airtableRaw(path, init);
+    if (!ok) return res.status(status).json({ error: data?.error?.message || 'Airtable error' });
+    const told = await reportBlackout(person, data.fields, had).catch((e) => {
+      console.error('Could not check a blackout against the shows:', e.message);
+      return 0;
+    });
+    return res.status(200).json({ id: data.id, fields: data.fields, told });
+  } catch (e) {
+    return res.status(e.statusCode || 500).json({ error: e.message || 'Server error' });
+  }
 }
 
 export default async function handler(req, res) {
@@ -54,14 +74,13 @@ export default async function handler(req, res) {
   if (!person) return;
 
   const body = req.body || {};
-  const shape = (data) => ({ id: data.id, fields: data.fields });
 
   if (req.method === 'POST') {
     const { fields, error } = cleanFields(body);
     if (error) return res.status(400).json({ error });
     if (!fields['End Date']) delete fields['End Date'];
     fields[linkField(person)] = [person.id];
-    return airtableRequest(res, TABLE, { method: 'POST', body: { fields } }, shape);
+    return save(res, person, TABLE, { method: 'POST', body: { fields } });
   }
 
   if (req.method === 'PATCH' && body.free !== undefined) {
@@ -93,7 +112,7 @@ export default async function handler(req, res) {
   if (req.method === 'PATCH') {
     const { fields, error } = cleanFields(body.fields);
     if (error) return res.status(400).json({ error });
-    return airtableRequest(res, `${TABLE}/${recordId}`, { method: 'PATCH', body: { fields } }, shape);
+    return save(res, person, `${TABLE}/${recordId}`, { method: 'PATCH', body: { fields } }, owner.fields);
   }
 
   return airtableRequest(res, `${TABLE}/${recordId}`, { method: 'DELETE' },

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Navigation, Ticket, ListMusic, Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, Thermometer, House, Trees, TentTree } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, TopBar, BandTag, PersonAvatar, Chevron, Lightbox } from './ui'
+import { ShowAnswer } from './ShowAnswer'
 import { setlistsForShow, ids, roleInBand, isOnShow, myBlackouts, blackoutCovers } from '../lib/derive'
 import { fmtTime, fmtDate, fmtFull, countdown, daysUntil, attachmentUrl, mapsHref, googleMapsHref, fmtSetLength, plural } from '../lib/format'
 
@@ -111,16 +112,28 @@ function VenuePanel({ venue, onPhoto }) {
 
 const shortDay = (ds) => fmtDate(ds, { month: 'short', day: 'numeric' })
 
-// Shown when you're on this show but blacked out that day. One tap frees the
-// day and leaves the rest of the blackout alone.
-function ClashPanel({ show }) {
+// Whether you can play a show you're on, and what you've told Evan so far. If
+// you're blacked out that day it says so first; one tap frees the day and
+// leaves the rest of the blackout alone. Crew only see the blackout part.
+function AnswerPanel({ show }) {
   const { data, me, api, reload, toast } = useApp()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const day = show.fields['Date']
   if (!day || daysUntil(day) < 0 || !isOnShow(show, me)) return null
   const clashes = myBlackouts(data, me).filter(b => blackoutCovers(b, day))
-  if (!clashes.length) return null
+  const canAnswer = me.type === 'member' && !!data.answers
+  if (!clashes.length) {
+    if (!canAnswer) return null
+    return (
+      <Panel>
+        <div className="panel-body answer-panel">
+          {!data.answers[show.id] && <p className="row-title">You're down for this show. Can you play it?</p>}
+          <ShowAnswer key={show.id} showId={show.id} day={day} booked />
+        </div>
+      </Panel>
+    )
+  }
 
   const isRun = (b) => b.fields['End Date'] && b.fields['End Date'] !== b.fields['Date']
   const dates = clashes.map(b => (isRun(b) ? `${shortDay(b.fields['Date'])} – ${shortDay(b.fields['End Date'])}` : shortDay(b.fields['Date'])))
@@ -144,13 +157,15 @@ function ClashPanel({ show }) {
         <span className="row-icon" data-tone="bad"><AlertTriangle aria-hidden="true" /></span>
         <span>
           <span className="row-title">You're blacked out {dates.join(' and ')}</span>
-          <span className="row-sub">{clashes.some(isRun) ? `The button only opens up ${shortDay(day)}. Your other days stay blacked out.` : 'The button clears that blackout date.'}</span>
+          <span className="row-sub">{clashes.some(isRun) ? `Saying you can only opens up ${shortDay(day)}. Your other days stay blacked out.` : 'Saying you can clears that blackout date.'}</span>
         </span>
       </div>
       <div className="panel-body">
-        <button className="button button-filled button-block" onClick={free} disabled={busy}>
-          {busy ? 'Saving…' : me.type === 'member' ? 'I can play this show' : 'I can work this show'}
-        </button>
+        {canAnswer ? <ShowAnswer key={show.id} showId={show.id} day={day} booked blocked /> : (
+          <button className="button button-filled button-block" onClick={free} disabled={busy}>
+            {busy ? 'Saving…' : me.type === 'member' ? 'I can play this show' : 'I can work this show'}
+          </button>
+        )}
         {error && <p className="form-error" role="alert" style={{ marginTop: '0.7rem' }}>{error}</p>}
       </div>
     </Panel>
@@ -222,7 +237,7 @@ export default function ShowScreen({ showId, onBack }) {
           </div>
         </header>
 
-        <ClashPanel show={show} />
+        <AnswerPanel show={show} />
 
         <Panel title="Call times">
           {times.length ? (

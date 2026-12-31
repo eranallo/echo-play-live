@@ -546,10 +546,28 @@ button.row:active, a.row:active { background: var(--hover); }
 
 /* Dates on hold: quieter than the show lists, so they don't read as booked. */
 .holds-note { padding: 0 1.05rem 0.8rem; color: var(--muted); font-size: 0.8125rem; }
+.holds-note strong { display: block; margin-top: 0.35rem; color: var(--warn); }
+#holds { scroll-margin-top: 4.5rem; }
 .holds-month { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 1.05rem; background: var(--fill-quiet); font-size: 0.8125rem; }
 .holds-month h3 { font-family: var(--ff-body); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0; }
 .holds-month > span { color: var(--muted); font-weight: 600; white-space: nowrap; }
-.holds-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; padding: 0.55rem 1.05rem; color: var(--muted); font-size: 0.9375rem; }
+.holds-row { display: grid; gap: 0.6rem; padding: 0.75rem 1.05rem 0.85rem; font-size: 0.9375rem; }
+.holds-date { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.holds-out { color: var(--bad); font-size: 0.8125rem; font-weight: 600; }
+
+/* "Can you play this?" on a hold or a show. */
+.answer, .answer-panel { display: grid; gap: 0.6rem; }
+.answer-panel { padding-block: 0.75rem; }
+.answer-booked > :first-child { flex: 1.7; }
+.answer .button { min-height: 2.75rem; padding: 0.6rem 0.8rem; font-size: 0.9375rem; }
+.answer .text-link, .answer-said .text-link { min-height: 2.75rem; }
+.answer .text-link { justify-self: start; }
+.answer .row-sub { margin-top: 0; }
+.answer-reason { min-height: 4.25rem; resize: vertical; }
+.answer-said { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; font-size: 0.875rem; font-weight: 600; }
+.answer-mark { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 999px; background: var(--good-soft); color: var(--good); }
+.answer-mark[data-answer="no"] { background: var(--bad-soft); color: var(--bad); }
+.answer-mark svg { width: 1rem; height: 1rem; }
 
 /* --- show ----------------------------------------------------------------- */
 

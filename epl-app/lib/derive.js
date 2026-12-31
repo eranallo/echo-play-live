@@ -99,6 +99,13 @@ export function holdMonths(data, me, today = todayStr()) {
   return [...months.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
 
+// Your upcoming holds you haven't said yes or no to. Empty when the answers
+// couldn't be loaded, rather than asking for ones you've given.
+export function holdsToAnswer(data, today = todayStr()) {
+  if (!data['answers']) return []
+  return (data['holds'] || []).filter(h => h.id && h.date >= today && !data['answers'][h.id])
+}
+
 // Blackout records belonging to this person.
 export function myBlackouts(data, me) {
   const link = me.type === 'member' ? 'Member' : 'Crew'
@@ -154,6 +161,8 @@ export function needsYou(data, me, record) {
     const clash = mine.find(b => blackoutCovers(b, show.fields['Date']))
     if (clash) items.push({ kind: 'conflict', key: 'c-' + show.id, show, blackout: clash })
   }
+  const holds = holdsToAnswer(data, today)
+  if (holds.length) items.push({ kind: 'holds', key: 'holds', count: holds.length, first: holds[0] })
   const photoField = me.type === 'member' ? 'Profile Photo' : 'Photo'
   if (!(record?.fields?.[photoField] || []).length) items.push({ kind: 'photo', key: 'photo' })
   return items

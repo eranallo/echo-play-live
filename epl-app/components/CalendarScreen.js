@@ -8,8 +8,9 @@ import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, CalendarX, Plus } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, PageHead, ShowList, ShowRow, Sheet, Chevron, PersonAvatar, TopBar, CalendarSubscribe, BandTag } from './ui'
-import { sortedShows, myShows, upcoming, myBlackouts, blackoutsByDate, showsByDate, blackoutPeople, blackoutCovers, sortedPractices, isMyPractice, isCancelled, practicesByDate, holdMonths } from '../lib/derive'
+import { sortedShows, myShows, upcoming, myBlackouts, blackoutsByDate, showsByDate, blackoutPeople, blackoutCovers, sortedPractices, isMyPractice, isCancelled, practicesByDate, holdMonths, holdsToAnswer } from '../lib/derive'
 import { PracticeRow } from './PracticeScreen'
+import { ShowAnswer } from './ShowAnswer'
 import { MONTH_NAMES, todayStr, toDateStr, parseDate, fmtLong, fmtDate, plural } from '../lib/format'
 
 const REASONS = ['Personal', 'Other Gig', 'Vacation', 'Illness', 'Family', 'Other']
@@ -27,6 +28,7 @@ export function BlackoutSheet({ existing, defaultDate, onClose }) {
     const res = await api('/api/blackout', { method, body: JSON.stringify(body) })
     const json = await res.json().catch(() => ({}))
     if (!res.ok || json.error) throw new Error(json.error || 'Could not save')
+    return json
   }
 
   async function save() {
@@ -35,10 +37,10 @@ export function BlackoutSheet({ existing, defaultDate, onClose }) {
     setBusy(true); setError(null)
     try {
       const fields = { Date: start, 'End Date': end && end !== start ? end : null, Reason: reason }
-      if (existing) await send('PATCH', { recordId: existing.id, fields })
-      else await send('POST', fields)
+      const { told } = existing ? await send('PATCH', { recordId: existing.id, fields }) : await send('POST', fields)
       await reload()
-      toast(existing ? 'Blackout updated' : 'Blackout added')
+      const saved = existing ? 'Blackout updated' : 'Blackout added'
+      toast(told ? `${saved}. Evan knows you had ${plural(told, 'show')} then` : saved)
       onClose()
     } catch (e) { setError(e.message); setBusy(false) }
   }
@@ -126,18 +128,24 @@ function MonthGrid({ month, selected, onSelect, showsMap, outMap, practiceMap })
 }
 
 // Your dates on hold, month by month, with how many shows you already have
-// booked that month. Deliberately plain: no date tile, venue or tap-through,
-// so it doesn't read like the show lists.
+// booked that month, and a yes or no for each. Deliberately plain: no date
+// tile or tap-through, so it doesn't read like the show lists.
 function HoldsPanel() {
   const { data, me, idx } = useApp()
   const [expanded, setExpanded] = useState(false)
   const months = useMemo(() => holdMonths(data, me), [data, me])
+  const out = useMemo(() => myBlackouts(data, me), [data, me])
   if (!months.length) return null
+  const waiting = holdsToAnswer(data).length
   const visible = expanded ? months : months.slice(0, 6)
   const rest = months.length - visible.length
   return (
+    <div id="holds">
     <Panel title="On hold, not booked" count={months.reduce((n, m) => n + m.holds.length, 0)}>
-      <p className="holds-note">These aren't confirmed and may not happen. Any that get booked move up to your shows.</p>
+      <p className="holds-note">
+        The whole band is holding these dates, but they aren't booked and may not happen. Say whether you can play each one, so Evan knows before booking.
+        {waiting > 0 && <strong>{waiting === 1 ? '1 still needs your answer.' : `${waiting} still need your answer.`}</strong>}
+      </p>
       {visible.map(m => (
         <section key={m.key}>
           <div className="holds-month">
@@ -148,9 +156,13 @@ function HoldsPanel() {
             {m.holds.map((h, i) => {
               const band = idx.get('BANDS', h.band)?.fields['Band Name']
               return (
-                <li key={h.date + i} className="holds-row">
-                  <span>{fmtDate(h.date)}</span>
-                  {band && <BandTag name={band} />}
+                <li key={h.id || h.date + i} className="holds-row">
+                  <div className="holds-date">
+                    <span>{fmtDate(h.date)}{h.venue && <span className="row-sub">{h.venue}</span>}</span>
+                    {band && <BandTag name={band} />}
+                  </div>
+                  {out.some(b => blackoutCovers(b, h.date)) && <p className="holds-out">You're blacked out this day. Saying yes opens it up.</p>}
+                  {h.id && data.answers && <ShowAnswer showId={h.id} day={h.date} blocked={out.some(b => blackoutCovers(b, h.date))} />}
                 </li>
               )
             })}
@@ -159,6 +171,7 @@ function HoldsPanel() {
       ))}
       {rest > 0 && <button className="fold" onClick={() => setExpanded(true)}>Show {plural(rest, 'more month')}</button>}
     </Panel>
+    </div>
   )
 }
 

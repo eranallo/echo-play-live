@@ -9,6 +9,7 @@ import { requirePerson } from '../../lib/identity';
 import { VISIBLE_FIELDS } from '../../lib/visibility';
 import { loadTables } from '../../lib/data';
 import { loadHolds } from '../../lib/holds';
+import { loadAnswers } from '../../lib/answers';
 import { sharedFeedConfigured } from '../../lib/sharedCalendar';
 
 export default async function handler(req, res) {
@@ -24,12 +25,17 @@ export default async function handler(req, res) {
   // app asks for ?fresh=1 after a change and on pull-to-refresh. One
   // failing table shouldn't blank the whole app; it's reported instead.
   const fresh = req.query.fresh === '1';
-  const [loaded, holds] = await Promise.all([
+  const failed = (e) => ({ error: e.message || 'Unknown Airtable error' });
+  const [loaded, holds, answers] = await Promise.all([
     loadTables(Object.keys(VISIBLE_FIELDS), { fresh }),
-    loadHolds(person, { fresh }).catch((e) => ({ error: e.message || 'Unknown Airtable error' })),
+    loadHolds(person, { fresh }).catch(failed),
+    loadAnswers(person, { fresh }).catch(failed),
   ]);
   const results = { ...loaded.results };
   const errors = loaded.errors;
+  // A hold's venue is sent as a name, since the venue's record is only sent
+  // for booked shows.
+  const venueName = new Map((results.VENUES || []).map(v => [v.id, v.fields?.['Venue Name']]));
 
   // Without shows or people there's no schedule to show; say Airtable is
   // unavailable so the app falls back to the copy saved on the phone,
@@ -60,8 +66,13 @@ export default async function handler(req, res) {
   }
 
   // Your own dates on hold, apart from the shows (lib/holds.js).
-  results.holds = holds.error ? [] : holds;
+  results.holds = holds.error ? [] : holds.map(h => ({ ...h, venue: venueName.get(h.venue) || null }));
   if (holds.error) errors['Dates on hold'] = holds.error;
+
+  // Your own yes or no for each show. Left out when it can't be read, so the
+  // app doesn't ask for answers it already has.
+  if (answers.error) errors['Your show answers'] = answers.error;
+  else results.answers = answers;
 
   if (Object.keys(errors).length) results.errors = errors;
   results.me = person;

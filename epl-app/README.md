@@ -31,10 +31,30 @@ holds, with one exception.
 
 **Dates on hold.** A member sees the holds they're listed on (SHOWS with
 **Status** "Hold" and their name in **Members Playing**) in a separate "On
-hold, not booked" list on the Personal calendar. They get the date and the
-band only, and a count for each month ("2 booked, 1 on hold"). Holds never
-join the show lists, Home or the month calendar. Clear a hold that's gone
-dead in Airtable, or it stays on the list. The code is `lib/holds.js`.
+hold, not booked" list on the Personal calendar. They get the date, band and
+venue only, and a count for each month ("2 booked, 1 on hold"). Holds never
+join the show lists or the month calendar; Home only says how many still need
+an answer. Clear a hold that's gone dead in Airtable, or it stays on the
+list. The code is `lib/holds.js`.
+
+## Who can play what
+
+Members say yes or no to each hold, and to any confirmed show they're on.
+**SHOW ANSWERS** is a log: every answer is a new row with its date, so
+nothing is overwritten. A person's latest row for a show (by **Answered**) is
+their answer now. The code is `lib/answers.js`.
+
+- When someone tells Evan another way, add a row: Show, Member, Answer,
+  Answered (when they said it) and Told By. The app shows it to them as
+  "You said yes by text on Dec 20".
+- **Alert** is written by the app when Evan should know straight away: any
+  no, a blackout date that lands on a confirmed show or one they'd said yes
+  to, and a change back to yes. The Airtable automation "Show answer alert"
+  emails every row that has one, with the alert as the subject. Leave it blank
+  on rows you add yourself.
+- Saying yes also opens up that day if they were blacked out.
+- Each member is sent only their own answers. Crew aren't asked.
+- The app looks the columns up by name, so don't rename them.
 
 If you rename a field in Airtable that appears in `lib/visibility.js`, update
 the name there too, or that table will fail to load (the app shows a banner
@@ -223,6 +243,7 @@ pages/
   m/[token].js        a person's app
   _document.js        applies the saved light/dark theme before first paint
   api/me.js           everything a signed-in person can see, in one request
+  api/answer.js       say whether you can play a hold or a show
   api/blackout.js     create / edit / delete your own blackout dates
   api/upload-photo.js
   api/song-knowledge.js  your answer for a song

@@ -3,7 +3,7 @@
 // card leads: the countdown to the next call, the day's times, and one tap
 // to directions and the setlist.
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Camera, Navigation, ListMusic, Check, Vote } from 'lucide-react'
+import { AlertTriangle, Camera, Navigation, ListMusic, Check, Vote, CalendarClock } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, PageHead, ShowList, Chevron, BandTag, TopBar, PersonAvatar } from './ui'
 import { myShows, upcoming, myBlackouts, blackoutCovers, needsYou, roleOnShow, sortedPractices, isMyPractice, isCancelled, setlistsForShow } from '../lib/derive'
@@ -83,7 +83,7 @@ function ShowDay({ show }) {
 }
 
 function NeedsYou({ items }) {
-  const { idx, openShow, openProfile, openVote } = useApp()
+  const { idx, openShow, openProfile, openVote, openHolds } = useApp()
   return (
     <Panel title="Needs you" count={items.length} countTone="warn" className={items.length ? 'panel-needs' : ''}>
       {items.length ? (
@@ -98,6 +98,21 @@ function NeedsYou({ items }) {
                     <span>
                       <span className="row-title">You're blacked out for a show you're on</span>
                       <span className="row-sub">{fmtDate(item.show.fields['Date'])} · {band?.fields['Band Name'] || 'Show'}. Let Evan know.</span>
+                    </span>
+                    <Chevron />
+                  </button>
+                </li>
+              )
+            }
+            if (item.kind === 'holds') {
+              const band = idx.get('BANDS', item.first.band)?.fields['Band Name']
+              return (
+                <li key={item.key}>
+                  <button className="row" onClick={openHolds}>
+                    <span className="row-icon" data-tone="warn"><CalendarClock aria-hidden="true" /></span>
+                    <span>
+                      <span className="row-title">{item.count === 1 ? '1 date on hold needs' : `${item.count} dates on hold need`} your answer</span>
+                      <span className="row-sub">Can you play? First up: {[fmtDate(item.first.date), band].filter(Boolean).join(' · ')}</span>
                     </span>
                     <Chevron />
                   </button>
