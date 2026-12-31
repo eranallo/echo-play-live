@@ -107,7 +107,7 @@ function NeedsYou({ items }) {
             if (item.kind === 'vote') {
               return (
                 <li key={item.key}>
-                  <button className="row" onClick={openVote}>
+                  <button className="row" onClick={() => openVote(item.roundId)}>
                     <span className="row-icon"><Vote aria-hidden="true" /></span>
                     <span>
                       <span className="row-title">{item.title}</span>
@@ -227,14 +227,14 @@ function ThisWeek({ shows, blackouts, practices }) {
 }
 
 export default function HomeScreen() {
-  const { data, me, record, idx, ballot } = useApp()
+  const { data, me, record, idx, ballots } = useApp()
   const today = todayStr()
   const mine = useMemo(() => upcoming(myShows(data, me), today), [data, me, today])
   const blackouts = useMemo(() => myBlackouts(data, me), [data, me])
   const items = useMemo(() => {
-    const vote = voteToDo(ballot, idx.get('BANDS', ballot.round?.band)?.fields['Band Name'])
-    return [...needsYou(data, me, record), ...(vote ? [vote] : [])]
-  }, [data, me, record, idx, ballot])
+    const votes = ballots.map(b => voteToDo(b, idx.get('BANDS', b.round.band)?.fields['Band Name'])).filter(Boolean)
+    return [...needsYou(data, me, record), ...votes]
+  }, [data, me, record, idx, ballots])
   const practices = useMemo(() => sortedPractices(data).filter(p => p.fields['Date'] >= today && isMyPractice(p, me, record)), [data, me, record, today])
   const nextPractice = practices.find(p => !isCancelled(p))
   const name = me.type === 'member' ? record.fields['Member Name'] : record.fields['Name']

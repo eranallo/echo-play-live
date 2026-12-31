@@ -82,6 +82,12 @@ A band votes on songs under Songs → Vote. Members in the vote score each song
 1 to 5; when voting closes, the same place shows the ranking and who gave what.
 Nobody else sees the tab.
 
+Several bands can vote at once. Someone in more than one vote picks the band at
+the top of the tab, and Home has a reminder for each vote they haven't
+finished. Each vote keeps its own dates, songs and scores, so a song on two
+ballots is scored once for each band. A band's results stay up until its next
+vote opens.
+
 Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
 
 | Field | What it does |
@@ -91,7 +97,7 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
 | Add Songs Until | Voters can add songs until then. Leave empty for no adding |
 | Songs Each Can Add | The most each voter can add. For no limit put 999, which the app doesn't show. Empty turns adding off |
 | Songs | The songs it starts with |
-| Voters | Who gets a ballot |
+| Voters | Who gets a ballot. Being in the band isn't enough, so list everyone |
 
 - **Votes are private while voting is open.** They come from `/api/votes`,
   never `/api/me` (which sends the same tables to everyone), and the server
@@ -108,6 +114,9 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
   Apple's song search leaves out songs marked explicit, so the likely bands'
   full song lists are searched as well. Apple also cuts off a server that asks
   too often; the search then answers with `SONGS` only and says so.
+- **Tribute bands stay on their artist.** When every song a vote starts with is
+  by one artist, only that artist's songs can be added (`onlyArtist` in
+  `lib/suggestions.js`). One starting song by anyone else opens it up.
 - **Spotify.** Each song on the ballot has a Spotify button, and the song page
   links there too. Both open the link in `SONGS` → `Spotify`; a song with no
   link opens a Spotify search for its title and artist (`spotifyHref` in

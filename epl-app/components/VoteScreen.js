@@ -1,6 +1,7 @@
-// The song vote, under Songs. While voting is open: score each song 1 to 5
-// and add songs of your own until that deadline. Once it closes: the songs
-// ranked, and who gave what. components/useBallot.js does the saving.
+// The song votes, under Songs. Each band has its own, and someone in more
+// than one picks the band at the top. While voting is open: score each song
+// 1 to 5 and add songs of your own until that deadline. Once it closes: the
+// songs ranked, and who gave what. components/useBallot.js does the saving.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Headphones, Plus, Search, X } from 'lucide-react'
 import { useApp } from './context'
@@ -13,12 +14,37 @@ import { canAddSongs, fmtDeadline, fmtDeadlineTime, scoredCount } from './useBal
 
 export default function VoteScreen() {
   const { ballot } = useApp()
-  if (ballot.round.state !== 'open') return <Results />
-  // This phone's clock says it's over but the results haven't come yet.
-  if (Date.now() >= ballot.round.closes) {
-    return <section className="panel"><p className="empty">Voting has closed. <button className="text-link" onClick={() => ballot.refresh(true)}>Get the results</button></p></section>
+  const over = ballot.round.state !== 'open'
+  return (
+    <>
+      <BandPicker />
+      {/* The key starts each band's list afresh. */}
+      {over ? <Results key={ballot.round.id} />
+        // This phone's clock says it's over but the results haven't come yet.
+        : Date.now() >= ballot.round.closes ? <section className="panel"><p className="empty">Voting has closed. <button className="text-link" onClick={() => ballot.refresh(true)}>Get the results</button></p></section>
+        : <Ballot key={ballot.round.id} />}
+    </>
+  )
+}
+
+function BandPicker() {
+  const { ballots, ballot, pickBallot, idx } = useApp()
+  if (ballots.length < 2) return null
+  const progress = (b) => {
+    if (b.round.state !== 'open' || Date.now() >= b.round.closes) return 'See the results'
+    const done = scoredCount(b), all = b.songs.length
+    return done === 0 ? `${plural(all, 'song')} to score` : done < all ? `${done} of ${all} scored` : 'All scored'
   }
-  return <Ballot />
+  return (
+    <div className="vote-bands" role="group" aria-label="Which band's vote">
+      {ballots.map(b => (
+        <button key={b.round.id} aria-pressed={b.round.id === ballot.round.id} onClick={() => pickBallot(b.round.id)}>
+          <span className="row-title">{idx.get('BANDS', b.round.band)?.fields['Band Name'] || b.round.name}</span>
+          <span className="row-sub num">{progress(b)}</span>
+        </button>
+      ))}
+    </div>
+  )
 }
 
 // A limit of 100 or more in Airtable is there to mean "no limit", so the
@@ -171,7 +197,8 @@ function SongToScore({ song, about, value, onScore, onOpen }) {
 // own songs and Apple's; typing it in by hand is the way out if neither has it.
 function AddSongs({ onClose }) {
   const { api, ballot, toast } = useApp()
-  const { adding, songs } = ballot
+  const { adding, songs, round } = ballot
+  const only = adding.artist // a tribute band's vote takes songs by one artist
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null) // { q, songs, appleDown } | { q, error }
   const [busy, setBusy] = useState(null) // what's being added or removed
@@ -187,14 +214,14 @@ function AddSongs({ onClose }) {
     const t = setTimeout(async () => {
       let next
       try {
-        const res = await api(`/api/suggestions?q=${encodeURIComponent(text)}`)
+        const res = await api(`/api/suggestions?round=${round.id}&q=${encodeURIComponent(text)}`)
         const json = await res.json()
         next = res.ok ? { q: text, ...json } : { q: text, error: json.error }
       } catch { next = { q: text, error: "Couldn't search. Check your signal." } }
       if (latest.current === text) setFound(next)
     }, 450)
     return () => clearTimeout(t)
-  }, [text, api])
+  }, [text, api, round.id])
 
   const mine = adding.mine.map(id => songs.find(s => s.id === id)).filter(Boolean)
   const full = adding.mine.length >= adding.limit
@@ -220,20 +247,20 @@ function AddSongs({ onClose }) {
       {/* Tall, with the search at the top, so a phone's keyboard doesn't cover what it finds. */}
       <div className="add-songs">
         <h2>Add a song</h2>
-        <p className="row-sub">{hasLimit(adding) ? `You've added ${adding.mine.length} of ${adding.limit}. You can add songs` : 'Add as many songs as you like'} until {fmtDeadlineTime(adding.until)}.</p>
+        <p className="row-sub">{hasLimit(adding) ? `You've added ${adding.mine.length} of ${adding.limit}. You can add songs` : 'Add as many songs as you like'} until {fmtDeadlineTime(adding.until)}.{only && ` This vote is only for ${only} songs.`}</p>
 
         {error && <p className="form-error" role="alert" style={{ marginTop: '0.9rem' }}>{error}</p>}
 
         {full ? <p className="row-sub" style={{ marginTop: '1.1rem' }}>That's all {adding.limit}. Take one off to swap in another.</p> : byHand ? (
-          <form className="sheet-section" onSubmit={e => { e.preventDefault(); add('hand', { title: hand.title, artist: hand.artist }) }}>
+          <form className="sheet-section" onSubmit={e => { e.preventDefault(); add('hand', { title: hand.title, artist: only || hand.artist }) }}>
             <label><span className="label">Song title</span><input className="input" value={hand.title} maxLength={120} onChange={e => setHand(h => ({ ...h, title: e.target.value }))} /></label>
-            <label><span className="label">Artist</span><input className="input" value={hand.artist} maxLength={120} onChange={e => setHand(h => ({ ...h, artist: e.target.value }))} /></label>
-            <button className="button button-filled button-block" disabled={!!busy || !hand.title.trim() || !hand.artist.trim()}>{busy === 'hand' ? 'Adding…' : 'Add to the ballot'}</button>
+            {!only && <label><span className="label">Artist</span><input className="input" value={hand.artist} maxLength={120} onChange={e => setHand(h => ({ ...h, artist: e.target.value }))} /></label>}
+            <button className="button button-filled button-block" disabled={!!busy || !hand.title.trim() || !(only || hand.artist.trim())}>{busy === 'hand' ? 'Adding…' : 'Add to the ballot'}</button>
             <button type="button" className="text-link" onClick={() => setByHand(false)}>Back to search</button>
           </form>
         ) : (
           <div className="sheet-section">
-            <SearchBox label="Find a song" placeholder="Song and artist" value={q} onChange={setQ} />
+            <SearchBox label="Find a song" placeholder={only ? `${only} song` : 'Song and artist'} value={q} onChange={setQ} />
             {text.length >= 2 && found?.q !== text && <p className="row-sub" aria-busy="true"><span className="spinner spinner-small" /> Searching…</p>}
             {found?.error && <p className="row-sub">{found.error}</p>}
             {[['Songs we already have', found?.songs?.filter(s => s.songId)], ['Not in our songs yet', found?.songs?.filter(s => !s.songId)]].map(([heading, list]) => list?.length > 0 && (
@@ -257,7 +284,7 @@ function AddSongs({ onClose }) {
             ))}
             {found?.songs && !found.songs.length && <p className="row-sub">Nothing found for “{found.q}”.</p>}
             {found?.appleDown && <p className="row-sub">Only searched Echo Play Live's songs. The wider search isn't answering right now.</p>}
-            {found && <p className="row-sub">Not the right one? Search the song and the band together, or <button type="button" className="text-link" onClick={() => { setByHand(true); setHand({ title: text, artist: '' }) }}>type it in yourself</button>.</p>}
+            {found && <p className="row-sub">Not the right one? {only ? 'You can' : 'Search the song and the band together, or'} <button type="button" className="text-link" onClick={() => { setByHand(true); setHand({ title: text, artist: '' }) }}>type it in yourself</button>.</p>}
           </div>
         )}
         {mine.length > 0 && (

@@ -1,15 +1,15 @@
 // Adding songs to the ballot while a round takes them (lib/suggestions.js).
 //
-//   GET    /api/suggestions?q=   Songs to pick from: Echo Play Live's own,
-//                                then Apple's for ones that aren't there.
+//   GET    /api/suggestions?round=&q=   Songs to pick from: Echo Play Live's
+//                                own, then Apple's for ones that aren't there.
 //   POST   /api/suggestions      { roundId } plus { songId }, { trackId } or
 //                                { title, artist }: put it on the ballot.
 //   DELETE /api/suggestions      { roundId, songId }: take back your own.
 
 import { methodGuard } from '../../lib/airtable';
 import { requirePerson } from '../../lib/identity';
-import { addingOpen, isRecordId, roundFor, votersRound } from '../../lib/voting';
-import { addSuggestion, removeSuggestion, searchSongs } from '../../lib/suggestions';
+import { addingOpen, isRecordId, roundsFor, songsById, votersRound } from '../../lib/voting';
+import { addSuggestion, onlyArtist, removeSuggestion, searchSongs } from '../../lib/suggestions';
 
 const text = (v, max = 120) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
@@ -22,11 +22,12 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const round = await roundFor(person);
+      // Without a round it's a phone from before there was more than one vote.
+      const round = isRecordId(req.query.round) ? await votersRound(person, req.query.round) : (await roundsFor(person))[0];
       if (!round || !addingOpen(round)) return res.status(403).json({ error: "Adding songs isn't open" });
       const q = text(req.query.q);
       if (q.length < 2) return res.status(400).json({ error: 'Type a song or artist' });
-      return res.status(200).json(await searchSongs(q));
+      return res.status(200).json(await searchSongs(q, onlyArtist(round, await songsById(round.songs))));
     }
 
     const { roundId, songId, trackId } = req.body || {};

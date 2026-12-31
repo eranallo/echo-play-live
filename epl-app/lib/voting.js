@@ -1,4 +1,4 @@
-// Song voting: which round a member is in, their own ballot, and the results.
+// Song voting: which rounds a member is in, their own ballots, and the results.
 //
 // Votes are secret until the round closes, and this file is where that is
 // kept. They never go through /api/me, which sends its tables to everyone.
@@ -14,7 +14,7 @@
 
 import { createHash } from 'crypto';
 import { airtableRaw, fetchTable } from './airtable';
-import { cached } from './cache';
+import { cached, forget } from './cache';
 import { VISIBLE_FIELDS } from './visibility';
 import { isScore } from './scores';
 
@@ -62,16 +62,20 @@ export function addingOpen(round, now = Date.now()) {
 }
 
 /**
- * The round to show a member, or null: the open one they vote in (the
- * soonest to close if there are two), otherwise the last one that closed.
+ * The rounds to show a member. Each band votes on its own, so someone in
+ * three bands can have three: every open one they vote in, soonest to close
+ * first, then the last one that closed for each band with nothing open.
  */
-export async function roundFor(person, { fresh = false, now = Date.now() } = {}) {
-  if (person.type !== 'member') return null;
+export async function roundsFor(person, { fresh = false, now = Date.now() } = {}) {
+  if (person.type !== 'member') return [];
   const rounds = await cached('voting-rounds', TTL_MS, readRounds, { fresh });
   const mine = rounds.filter(r => r.voters.includes(person.id)).map(r => ({ ...r, state: roundState(r, now) }));
-  const open = mine.filter(r => r.state === 'open').sort((a, b) => a.closes - b.closes);
-  const closed = mine.filter(r => r.state === 'closed').sort((a, b) => b.closes - a.closes);
-  return open[0] || closed[0] || null;
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const open = mine.filter(r => r.state === 'open').sort((a, b) => a.closes - b.closes || byName(a, b));
+  const bands = new Set(open.map(r => r.band));
+  const closed = mine.filter(r => r.state === 'closed').sort((a, b) => b.closes - a.closes || byName(a, b))
+    .filter(r => !bands.has(r.band) && bands.add(r.band));
+  return [...open, ...closed];
 }
 
 /** One round by id, only if this member votes in it. */
@@ -82,70 +86,80 @@ export async function votersRound(person, roundId, { fresh = false } = {}) {
   return round ? { ...round, state: roundState(round) } : null;
 }
 
-// The songs voters added to a round: [{ rowId, songId, memberId }].
-async function readSuggestions(round) {
-  const prefix = `${round.id}:`;
-  const rows = await fetchTable(SUGGESTIONS, {
-    fields: ['Key', 'Member', 'Song'],
-    filterByFormula: `LEFT({Key}, ${prefix.length}) = '${prefix}'`,
-  });
-  return rows
-    .filter(r => typeof r.fields?.Key === 'string' && r.fields.Key.startsWith(prefix))
-    .map(r => ({ rowId: r.id, songId: r.fields.Key.slice(prefix.length), memberId: (r.fields.Member || [])[0] || null }))
-    .filter(r => isRecordId(r.songId));
+// The songs voters have added, every round's in one read:
+// Map(round id -> [{ rowId, songId, memberId }]).
+const ADDED = 'voting-suggestions';
+export const forgetSuggestions = () => forget(ADDED);
+async function readSuggestions() {
+  const byRound = new Map();
+  for (const r of await fetchTable(SUGGESTIONS, { fields: ['Key', 'Member', 'Song'] })) {
+    const [roundId, songId] = String(r.fields?.Key || '').split(':');
+    if (!isRecordId(roundId) || !isRecordId(songId)) continue;
+    if (!byRound.has(roundId)) byRound.set(roundId, []);
+    byRound.get(roundId).push({ rowId: r.id, songId, memberId: (r.fields.Member || [])[0] || null });
+  }
+  return byRound;
 }
 
 /**
- * What's on a round's ballot: the songs it started with, then the ones
- * voters added. Returns { ids, suggestions }.
+ * What's on each round's ballot: the songs it started with, then the ones
+ * voters added. Returns [{ ids, suggestions }], in the order asked for.
  */
-export async function ballotOf(round, { fresh = false } = {}) {
-  const suggestions = await cached(`voting-suggestions:${round.id}`, TTL_MS, () => readSuggestions(round), { fresh });
-  return { ids: [...new Set([...round.songs, ...suggestions.map(s => s.songId)])], suggestions };
+export async function ballotsOf(rounds, { fresh = false } = {}) {
+  const added = await cached(ADDED, TTL_MS, readSuggestions, { fresh });
+  return rounds.map(round => {
+    const suggestions = added.get(round.id) || [];
+    return { ids: [...new Set([...round.songs, ...suggestions.map(s => s.songId)])], suggestions };
+  });
 }
+export const ballotOf = async (round, opts) => (await ballotsOf([round], opts))[0];
 
 /**
  * Songs by id, with the fields the library shows. The ballot carries its
  * own songs because some belong to no band yet, and /api/me leaves those out.
+ * Each is kept for a minute, whichever ballot it was read for.
  */
-export function songsById(ids) {
-  return cached(`voting-songs:${ids.join()}`, 60 * 1000, async () => {
-    const found = [];
-    // In groups, so the formula in the web address never gets too long.
-    for (let i = 0; i < ids.length; i += 50) {
-      const some = ids.slice(i, i + 50).map(id => `RECORD_ID() = '${id}'`).join(', ');
-      found.push(...await fetchTable('SONGS', { fields: VISIBLE_FIELDS.SONGS, filterByFormula: `OR(${some})` }));
-    }
-    const wanted = new Set(ids);
-    return found.filter(s => wanted.has(s.id) && s.fields?.['Song Title']);
-  });
+const SONG_TTL_MS = 60 * 1000;
+const songCache = new Map(); // id -> { song, until }
+export async function songsById(ids) {
+  const now = Date.now();
+  const need = [...new Set(ids)].filter(id => !(songCache.get(id)?.until > now));
+  // A page at a time, which also keeps the formula in the web address short enough.
+  for (let i = 0; i < need.length; i += 100) {
+    const some = need.slice(i, i + 100);
+    const rows = await fetchTable('SONGS', { fields: VISIBLE_FIELDS.SONGS, filterByFormula: `OR(${some.map(id => `RECORD_ID() = '${id}'`).join(', ')})` });
+    const found = new Map(rows.map(r => [r.id, r]));
+    for (const id of some) songCache.set(id, { song: found.get(id) || null, until: now + SONG_TTL_MS });
+  }
+  return [...new Set(ids)].map(id => songCache.get(id)?.song).filter(s => s?.fields?.['Song Title']);
 }
 
 // The same songs in a different order for each member, and the same order
 // every time they come back, so no song is always the one voted on last.
-export function ballotOrder(songs, roundId, memberId) {
+export function ballotOrder(list, roundId, memberId) {
   const place = (s) => createHash('sha1').update(`${roundId}:${memberId}:${s.id}`).digest('hex');
-  return songs.map(s => [place(s), s]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, s]) => s);
+  return list.map(s => [place(s), s]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, s]) => s);
 }
 
 const voteKey = (roundId, memberId, songId) => `${roundId}:${memberId}:${songId}`;
 
-// Rows whose Key starts with `prefix`, checked again here rather than
-// trusting the formula, since this is what keeps ballots apart.
-async function readVotes(prefix) {
+// Rows whose Key starts with one of `prefixes`, checked again here rather
+// than trusting the formula, since this is what keeps ballots apart.
+async function readVotes(...prefixes) {
   const rows = await fetchTable(VOTES, {
     fields: ['Key', 'Score'],
-    filterByFormula: `LEFT({Key}, ${prefix.length}) = '${prefix}'`,
+    filterByFormula: `OR(${prefixes.map(p => `LEFT({Key}, ${p.length}) = '${p}'`).join(', ')})`,
   });
-  return rows.filter(r => typeof r.fields?.Key === 'string' && r.fields.Key.startsWith(prefix));
+  return rows.filter(r => typeof r.fields?.Key === 'string' && prefixes.some(p => r.fields.Key.startsWith(p)));
 }
 
-/** One member's own scores in a round: { songId: score }. */
-export async function ownVotes(person, round) {
-  const prefix = `${round.id}:${person.id}:`;
-  const votes = {};
-  for (const r of await readVotes(prefix)) {
-    if (isScore(r.fields.Score)) votes[r.fields.Key.slice(prefix.length)] = r.fields.Score;
+/** One member's own scores in some rounds: { roundId: { songId: score } }. */
+export async function ownVotes(person, rounds) {
+  const votes = Object.fromEntries(rounds.map(r => [r.id, {}]));
+  if (!rounds.length) return votes;
+  for (const r of await readVotes(...rounds.map(r => `${r.id}:${person.id}:`))) {
+    const [roundId, , songId] = r.fields.Key.split(':');
+    if (isScore(r.fields.Score)) votes[roundId][songId] = r.fields.Score;
   }
   return votes;
 }

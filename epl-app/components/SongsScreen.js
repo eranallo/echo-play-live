@@ -22,11 +22,11 @@ const MARK = { 'Know it': 'know', 'Learning': 'learning', 'To learn': 'to-learn'
 const byTitle = (a, b) => (a.fields['Song Title'] || '').localeCompare(b.fields['Song Title'] || '', undefined, { sensitivity: 'base' })
 
 export default function SongsScreen() {
-  const { me, ballot } = useApp()
+  const { me, ballots } = useApp()
   const [picked, setView] = useState('library')
   useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (['library', 'setlists', 'vote'].includes(v)) setView(v) } catch {} }, [])
-  const round = ballot?.round
-  const view = picked === 'vote' && !round ? 'library' : picked
+  const voting = ballots.some(b => b.round.state === 'open')
+  const view = picked === 'vote' && !ballots.length ? 'library' : picked
   const choose = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch {} }
 
   return (
@@ -37,7 +37,7 @@ export default function SongsScreen() {
         <div className="seg" role="group" aria-label="Show">
           <button aria-pressed={view === 'library'} onClick={() => choose('library')}>Library</button>
           <button aria-pressed={view === 'setlists'} onClick={() => choose('setlists')}>Setlists</button>
-          {round && <button aria-pressed={view === 'vote'} onClick={() => choose('vote')}>{round.state === 'open' ? 'Vote' : 'Results'}</button>}
+          {ballots.length > 0 && <button aria-pressed={view === 'vote'} onClick={() => choose('vote')}>{voting ? 'Vote' : 'Results'}</button>}
         </div>
         {view === 'library' ? <Library /> : view === 'vote' ? <VoteScreen /> : <SetlistsList />}
       </main>

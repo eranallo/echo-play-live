@@ -906,6 +906,10 @@ button.song-row:active { background: var(--hover); }
 
 /* --- song vote ------------------------------------------------------------- */
 
+.vote-bands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+.vote-bands button { display: grid; align-content: center; gap: 0.1rem; min-height: 3.75rem; padding: 0.65rem 0.9rem; border: 2px solid transparent; border-radius: var(--radius-control); background: var(--card); box-shadow: var(--shadow-card); text-align: left; }
+.vote-bands button:active { transform: scale(0.98); }
+.vote-bands button[aria-pressed="true"] { border-color: var(--accent-fill); }
 .vote-head { display: grid; gap: 0.7rem; padding: 1rem 1.05rem 1.05rem; }
 .vote-progress-text { font-size: 0.9375rem; }
 .vote-progress-text strong { font-family: var(--ff-display); font-size: 1.75rem; line-height: 1; }

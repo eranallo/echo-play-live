@@ -10,7 +10,7 @@
 import { airtableRaw, fetchTable } from './airtable';
 import { cached, forget } from './cache';
 import { VISIBLE_FIELDS } from './visibility';
-import { ballotOf } from './voting';
+import { ballotOf, forgetSuggestions, songsById } from './voting';
 
 const SUGGESTIONS = 'SONG SUGGESTIONS';
 // Overridable so local tests can point at a stand-in.
@@ -168,25 +168,39 @@ export function findSong(songs, title, artist) {
 }
 
 /**
- * Search for a song to add: ours first, then Apple's for the ones we don't
- * have. Each is { songId } or { trackId } plus what to show. If Apple can't
- * be reached the search still answers with ours, and says so.
+ * A tribute band's vote only takes songs by the band they play (Evan, 31 Dec
+ * 2026). That's any vote whose starting songs are all by one artist; this is
+ * the artist's name, or null when any song will do.
  */
-export async function searchSongs(q) {
+export function onlyArtist(round, songs) {
+  const starting = songs.filter(s => round.songs.includes(s.id)).map(s => s.fields['Artist'] || '');
+  const same = starting.length > 1 && plainArtist(starting[0]) && starting.every(a => plainArtist(a) === plainArtist(starting[0]));
+  return same ? starting[0].split(';')[0].trim() : null;
+}
+const isBy = (artist, name) => !artist || plainArtist(name) === plainArtist(artist);
+
+/**
+ * Search for a song to add: ours first, then Apple's for the ones we don't
+ * have, all by `artist` if there is one. Each is { songId } or { trackId }
+ * plus what to show. If Apple can't be reached the search still answers with
+ * ours, and says so.
+ */
+export async function searchSongs(q, artist = null) {
+  const forApple = artist && !plainWords(q).includes(plainArtist(artist)) ? `${artist} ${q}` : q;
   // Ten minutes old is fine for finding a song; adding one reads again.
   const [songs, apple] = await Promise.all([
     cached('catalog:search', 10 * 60 * 1000, () => fetchTable('SONGS', { fields: VISIBLE_FIELDS.SONGS })),
-    searchApple(q).catch(e => { console.error(e.message); return null; }),
+    searchApple(forApple).catch(e => { console.error(e.message); return null; }),
   ]);
   const matching = matcher(q), typed = plainWords(q);
   // A band's songs when its name was typed, then titles that start that way.
   const first = (s) => (plainArtist(s.fields['Artist']) === typed.replace(/^the /, '') ? 0 : plainWords(s.fields['Song Title']).startsWith(typed) ? 1 : 2);
   const ours = songs
-    .filter(s => s.fields?.['Song Title'] && matching(s.fields['Song Title'], s.fields['Artist']))
+    .filter(s => s.fields?.['Song Title'] && isBy(artist, s.fields['Artist']) && matching(s.fields['Song Title'], s.fields['Artist']))
     .sort((a, b) => first(a) - first(b) || a.fields['Song Title'].localeCompare(b.fields['Song Title']))
     .slice(0, 60);
   const theirs = [];
-  for (const a of apple || []) {
+  for (const a of (apple || []).filter(a => isBy(artist, a.artist))) {
     const have = findSong(songs, a.title, a.artist);
     if (!have) theirs.push(a);
     else if (!ours.includes(have)) ours.push(have);
@@ -224,6 +238,7 @@ async function createSong(person, round, song) {
  */
 export async function addSuggestion(person, round, pick) {
   const { ids, suggestions } = await ballotOf(round, { fresh: true });
+  const artist = onlyArtist(round, await songsById(round.songs));
 
   let song = null, details = null;
   if (pick.songId) {
@@ -238,6 +253,7 @@ export async function addSuggestion(person, round, pick) {
 
   if (song && ids.includes(song.id)) return { songId: song.id, title: song.fields['Song Title'], already: true, isNew: false };
   // Checked before a record is made, so a refused song leaves nothing behind.
+  if (!isBy(artist, song ? song.fields['Artist'] : details.artist)) throw new SuggestionError(`This vote is only for ${artist} songs`, 400);
   if (suggestions.filter(s => s.memberId === person.id).length >= round.addLimit) {
     throw new SuggestionError(`You've added all ${round.addLimit} of your songs`, 409);
   }
@@ -253,7 +269,7 @@ export async function addSuggestion(person, round, pick) {
     },
   });
   if (!ok) throw new Error(data?.error?.message || `Could not add to the ballot: HTTP ${status}`);
-  forget(`voting-suggestions:${round.id}`);
+  forgetSuggestions();
   return { songId: song.id, title, already: false, isNew };
 }
 
@@ -266,5 +282,5 @@ export async function removeSuggestion(person, round, songId) {
     const { ok, status, data } = await airtableRaw(`${SUGGESTIONS}/${s.rowId}`, { method: 'DELETE' });
     if (!ok) throw new Error(data?.error?.message || `Could not remove it: HTTP ${status}`);
   }
-  forget(`voting-suggestions:${round.id}`);
+  forgetSuggestions();
 }

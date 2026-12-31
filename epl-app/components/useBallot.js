@@ -1,5 +1,6 @@
-// The song vote on this phone: loads the member's ballot, saves scores as
-// they're tapped, and keeps any that didn't save until they do.
+// The song votes on this phone: loads the member's ballots, one for each band
+// they vote with, saves scores as they're tapped, and keeps any that didn't
+// save until they do.
 //
 // A tap shows straight away and is sent a moment later, with any others, so
 // going down a long list never waits on the network. What hasn't reached the
@@ -13,9 +14,15 @@ const PER_SAVE = 10 // the server's limit
 const RETRY = [5000, 15000, 30000, 60000]
 const HOUR = 60 * 60 * 1000
 
+const PICKED_KEY = 'epl-vote-round'
 const savedKey = (token) => `epl-ballot:${token}`
+// { ballots, unsaved: { roundId: { songId: score } } }
 function readSaved(token) {
-  try { return JSON.parse(localStorage.getItem(savedKey(token)) || 'null') || {} } catch { return {} }
+  let saved
+  try { saved = JSON.parse(localStorage.getItem(savedKey(token)) || 'null') } catch {}
+  // Saved by the app from when there was only one vote.
+  if (saved?.ballot?.round) return { ballots: [saved.ballot], unsaved: { [saved.ballot.round.id]: saved.unsaved || {} } }
+  return Array.isArray(saved?.ballots) ? { ballots: saved.ballots, unsaved: saved.unsaved || {} } : { ballots: [], unsaved: {} }
 }
 function writeSaved(token, value) {
   try { localStorage.setItem(savedKey(token), JSON.stringify(value)) } catch {}
@@ -42,45 +49,60 @@ export function voteToDo(ballot, bandName) {
   const add = canAddSongs(ballot) && adding.mine.length < adding.limit
     ? ` Add your own by ${fmtDeadline(adding.until)}.` : ''
   return {
-    key: 'vote', kind: 'vote',
-    title: done ? `Finish your ${bandName || 'song'} votes` : `Vote on ${plural(songs.length, 'song')}${bandName ? ` for ${bandName}` : ''}`,
+    key: `vote:${round.id}`, kind: 'vote', roundId: round.id,
+    title: `${done ? 'Finish voting' : `Vote on ${plural(songs.length, 'song')}`}${bandName ? ` for ${bandName}` : ''}`,
     sub: `${done ? `${done} of ${songs.length} scored. ` : ''}Voting closes ${fmtDeadline(round.closes)}.${add}`,
   }
 }
 
+const isOpen = (ballot) => ballot?.round.state === 'open'
+const EMPTY = { round: null, songs: [], votes: {}, added: [], adding: null, results: null }
+const countUnsaved = (unsaved) => Object.values(unsaved).reduce((n, votes) => n + Object.keys(votes).length, 0)
+
+/**
+ * Returns `ballots`, every vote this member is in, and `ballot`, the one on
+ * screen, which `pick(roundId)` changes. What `ballot` can do (score, add a
+ * song) is done to that vote.
+ */
 export function useBallot({ api, token, toast, enabled }) {
-  const [server, setServer] = useState(null) // the last ballot the server sent
-  const [unsaved, setUnsaved] = useState({}) // { songId: score or null } still to be saved
+  const [server, setServer] = useState([]) // the last ballots the server sent
+  const [unsaved, setUnsaved] = useState({}) // { roundId: { songId: score or null } } still to be saved
   const [stuck, setStuck] = useState(false) // the last save didn't get through
+  const [pickedId, setPickedId] = useState(null)
   // The same things for code that runs between renders.
-  const now = useRef({ server: null, unsaved: {}, sending: false, timer: null, tries: 0, sent: [], loadedAt: 0 })
+  const now = useRef({ server: [], unsaved: {}, sending: false, timer: null, tries: 0, sent: [], loadedAt: 0 })
 
   const keep = useCallback((nextServer, nextUnsaved) => {
     const n = now.current
     n.server = nextServer
-    n.unsaved = nextUnsaved
-    setServer(nextServer)
-    setUnsaved(nextUnsaved)
-    if (nextServer?.round) writeSaved(token, { ballot: nextServer, unsaved: nextUnsaved })
+    n.unsaved = Object.fromEntries(Object.entries(nextUnsaved).filter(([, votes]) => Object.keys(votes).length))
+    setServer(n.server)
+    setUnsaved(n.unsaved)
+    if (nextServer.length) writeSaved(token, { ballots: n.server, unsaved: n.unsaved })
     else forgetBallot(token)
   }, [token])
 
   const refresh = useCallback(async (fresh = false) => {
     if (!enabled) return
     const started = Date.now()
+    // Results don't change once they're in, so only a pull to refresh asks again.
+    const have = fresh ? [] : now.current.server.filter(b => b.results).map(b => b.round.id)
     try {
-      const res = await api(fresh ? '/api/votes?fresh=1' : '/api/votes')
+      const res = await api(`/api/votes?all=1${fresh ? '&fresh=1' : ''}${have.length ? `&have=${have.join()}` : ''}`)
       const json = await res.json()
-      if (!res.ok || !('round' in json)) return // keep what's on screen
+      if (!res.ok || !Array.isArray(json.ballots)) return // keep what's on screen
       const n = now.current
       n.loadedAt = Date.now()
-      if (json.votes) {
+      const next = json.ballots.map(b => {
+        if (b.kept) return { ...n.server.find(old => old.round.id === b.round.id), round: b.round }
         // A score saved while this was on its way isn't in it yet.
-        for (const s of n.sent) if (s.at >= started) Object.assign(json.votes, s.votes)
-      }
-      const same = json.round && json.round.state === 'open' && json.round.id === n.server?.round?.id
-      const lost = same ? 0 : Object.keys(n.unsaved).length
-      keep(json.round ? json : null, same ? n.unsaved : {})
+        for (const s of n.sent) if (s.at >= started && s.roundId === b.round.id && b.votes) Object.assign(b.votes, s.votes)
+        return b
+      })
+      const open = new Set(next.filter(isOpen).map(b => b.round.id))
+      const still = Object.fromEntries(Object.entries(n.unsaved).filter(([id]) => open.has(id)))
+      const lost = countUnsaved(n.unsaved) - countUnsaved(still)
+      keep(next, still)
       if (lost) { setStuck(false); toast(`Voting closed before ${plural(lost, 'score')} could save`) }
     } catch {} // no signal: the copy on this phone stays
   }, [api, enabled, keep, toast])
@@ -88,25 +110,27 @@ export function useBallot({ api, token, toast, enabled }) {
   const flush = useCallback(async () => {
     const n = now.current
     clearTimeout(n.timer)
-    const batch = Object.fromEntries(Object.entries(n.unsaved).slice(0, PER_SAVE))
-    if (n.sending || !n.server?.round || !Object.keys(batch).length) return
+    const [roundId, waiting] = Object.entries(n.unsaved)[0] || []
+    if (n.sending || !roundId) return
+    const batch = Object.fromEntries(Object.entries(waiting).slice(0, PER_SAVE))
     n.sending = true
     let wait = 0
     try {
-      const res = await api('/api/votes', { method: 'POST', body: JSON.stringify({ roundId: n.server.round.id, votes: batch }), keepalive: true })
+      const res = await api('/api/votes', { method: 'POST', body: JSON.stringify({ roundId, votes: batch }), keepalive: true })
       const json = await res.json().catch(() => ({}))
+      const latest = n.unsaved[roundId] || {} // more may have been tapped meanwhile
       if (res.ok) {
         n.tries = 0
         setStuck(false)
-        n.sent = [...n.sent.filter(s => Date.now() - s.at < 60000), { at: Date.now(), votes: batch }]
+        n.sent = [...n.sent.filter(s => Date.now() - s.at < 60000), { at: Date.now(), roundId, votes: batch }]
         // Leave out anything changed again while this was being saved.
-        const left = Object.fromEntries(Object.entries(n.unsaved).filter(([id, v]) => !(id in batch) || batch[id] !== v))
-        keep({ ...n.server, votes: { ...n.server.votes, ...batch } }, left)
+        const left = Object.fromEntries(Object.entries(latest).filter(([id, v]) => !(id in batch) || batch[id] !== v))
+        keep(n.server.map(b => (b.round.id === roundId && b.votes ? { ...b, votes: { ...b.votes, ...batch } } : b)), { ...n.unsaved, [roundId]: left })
         if (json.skipped?.length) refresh(true)
       } else if ([400, 403, 409].includes(res.status)) {
         // Trying again can't help: voting closed, or they're not in it.
-        const left = res.status === 400 ? Object.fromEntries(Object.entries(n.unsaved).filter(([id]) => !(id in batch))) : {}
-        keep(n.server, left)
+        const left = res.status === 400 ? Object.fromEntries(Object.entries(latest).filter(([id]) => !(id in batch))) : {}
+        keep(n.server, { ...n.unsaved, [roundId]: left })
         setStuck(false)
         toast(json.error || "Couldn't save those scores")
         refresh(true)
@@ -116,19 +140,19 @@ export function useBallot({ api, token, toast, enabled }) {
       wait = RETRY[Math.min(n.tries++, RETRY.length - 1)]
     }
     n.sending = false
-    if (Object.keys(n.unsaved).length) n.timer = setTimeout(flush, wait)
+    if (countUnsaved(n.unsaved)) n.timer = setTimeout(flush, wait)
   }, [api, keep, refresh, toast])
 
-  const score = useCallback((songId, value) => {
+  const score = useCallback((roundId, songId, value) => {
     const n = now.current
-    if (n.server?.round?.state !== 'open') return
-    keep(n.server, { ...n.unsaved, [songId]: value })
+    if (!isOpen(n.server.find(b => b.round.id === roundId))) return
+    keep(n.server, { ...n.unsaved, [roundId]: { ...n.unsaved[roundId], [songId]: value } })
     clearTimeout(n.timer)
     n.timer = setTimeout(flush, SEND_AFTER)
   }, [flush, keep])
 
   const suggest = useCallback(async (method, body) => {
-    const res = await api('/api/suggestions', { method, body: JSON.stringify({ roundId: now.current.server?.round?.id, ...body }) })
+    const res = await api('/api/suggestions', { method, body: JSON.stringify(body) })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) {
       if (res.status === 409 || res.status === 403) refresh(true)
@@ -138,11 +162,17 @@ export function useBallot({ api, token, toast, enabled }) {
     return json
   }, [api, refresh])
 
+  const pick = useCallback((roundId) => {
+    setPickedId(roundId)
+    try { localStorage.setItem(PICKED_KEY, roundId) } catch {}
+  }, [])
+  useEffect(() => { try { setPickedId(localStorage.getItem(PICKED_KEY)) } catch {} }, [])
+
   // Start from the copy on this phone, then get the latest.
   useEffect(() => {
     if (!enabled) return
     const saved = readSaved(token)
-    if (saved.ballot?.round && !now.current.server) keep(saved.ballot, saved.unsaved || {})
+    if (saved.ballots.length && !now.current.server.length) keep(saved.ballots, saved.unsaved)
     refresh().then(flush)
   }, [enabled, token, keep, refresh, flush])
 
@@ -159,21 +189,28 @@ export function useBallot({ api, token, toast, enabled }) {
 
   // Get the results soon after voting closes. If this phone's clock is ahead
   // of the server's, look again each minute rather than over and over.
-  const closes = server?.round?.state === 'open' ? server.round.closes : null
+  const closes = Math.min(...server.filter(isOpen).map(b => b.round.closes))
   useEffect(() => {
-    if (!closes) return
+    if (!Number.isFinite(closes)) return
     const left = closes - Date.now()
     const t = setTimeout(() => refresh(true), left > 0 ? Math.min(left + 3000, HOUR) : 60000)
     return () => clearTimeout(t)
   }, [server, closes, refresh])
 
-  return useMemo(() => ({
-    round: null, songs: [], added: [], adding: null, results: null,
-    ...server,
-    votes: { ...server?.votes, ...unsaved },
-    waiting: Object.keys(unsaved).length, stuck,
-    score, refresh, retry: flush,
-    addSong: (pick) => suggest('POST', pick),
-    removeSong: (songId) => suggest('DELETE', { songId }),
-  }), [server, unsaved, stuck, score, refresh, flush, suggest])
+  return useMemo(() => {
+    const ballots = server.map(b => ({ ...EMPTY, ...b, votes: { ...b.votes, ...unsaved[b.round.id] } }))
+    const ballot = ballots.find(b => b.round.id === pickedId) || ballots[0] || EMPTY
+    const roundId = ballot.round?.id
+    return {
+      ballots, pick, refresh,
+      ballot: {
+        ...ballot,
+        waiting: countUnsaved(unsaved), stuck, // whichever vote they're from
+        refresh, retry: flush,
+        score: (songId, value) => score(roundId, songId, value),
+        addSong: (song) => suggest('POST', { ...song, roundId }),
+        removeSong: (songId) => suggest('DELETE', { songId, roundId }),
+      },
+    }
+  }, [server, unsaved, stuck, pickedId, pick, score, refresh, flush, suggest])
 }

@@ -235,10 +235,9 @@ export default function EplApp({ token }) {
     toastTimer.current = setTimeout(() => setToastMsg(null), 2400)
   }, [])
 
-  // The song vote, if this member is in one. Separate from /api/me because
-  // votes are private and /api/me is the same for everyone.
-  const ballot = useBallot({ api, token, toast, enabled: data?.me?.type === 'member' })
-  const refreshBallot = ballot.refresh
+  // The song votes this member is in. Separate from /api/me because votes
+  // are private and /api/me is the same for everyone.
+  const { ballots, ballot, pick: pickBallot, refresh: refreshBallot } = useBallot({ api, token, toast, enabled: data?.me?.type === 'member' })
 
   // Pull to refresh
   useEffect(() => {
@@ -297,14 +296,14 @@ export default function EplApp({ token }) {
   const ctx = useMemo(() => ({
     data, idx, me, record, api, toast, setTab, token,
     reload: () => loadData(true),
-    catalog, loadCatalog, ballot,
-    openVote: () => { try { localStorage.setItem('epl-songs-view', 'vote') } catch {} setTab('songs') },
+    catalog, loadCatalog, ballots, ballot, pickBallot,
+    openVote: (roundId) => { pickBallot(roundId); try { localStorage.setItem('epl-songs-view', 'vote') } catch {} setTab('songs') },
     openShow: (id) => push({ type: 'show', id }),
     openSetlist: (id) => push({ type: 'setlist', id }),
     openPerson: (rec, type) => setPerson({ record: rec, type }),
     openPractice: (id) => setPracticeId(id),
     openProfile: () => setProfileOpen(true),
-  }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, ballot, push])
+  }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, ballots, ballot, pickBallot, push])
 
   if (linkProblem) return (
     <CenteredMessage title="This link isn't working">
