@@ -43,6 +43,9 @@ const apple = async (path, params, ms) => (await appleRaw(path, params, ms))
 
 const REMASTER = /\s*(?:[([]|-\s)\s*(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
 
+// Apple's own page for the song, without the tracking it adds on the end.
+const appleLink = (url) => /^https:\/\/music\.apple\.com\/[^?]+\?i=\d+/.exec(url || '')?.[0] || null;
+
 export const fromApple = (r) => ({
   trackId: r.trackId,
   title: r.trackName.replace(REMASTER, '').trim() || r.trackName,
@@ -50,6 +53,7 @@ export const fromApple = (r) => ({
   album: r.collectionName || null,
   year: /^\d{4}/.test(r.releaseDate || '') ? r.releaseDate.slice(0, 4) : null,
   seconds: r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : null,
+  link: appleLink(r.trackViewUrl),
 });
 
 // How far a release is from the original studio recording. Apple lists a song
@@ -223,6 +227,7 @@ async function createSong(person, round, song) {
   if (song.album) fields['Album'] = song.album;
   if (song.year) fields['Year'] = song.year;
   if (song.seconds) fields['Duration'] = song.seconds;
+  if (song.link) fields['Apple Music'] = song.link;
   const { ok, status, data } = await airtableRaw('SONGS', { method: 'POST', body: { fields } });
   if (!ok) throw new Error(data?.error?.message || `Could not add the song: HTTP ${status}`);
   forget('catalog:songs');

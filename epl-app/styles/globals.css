@@ -954,14 +954,15 @@ h3.song-group-head { font-family: inherit; letter-spacing: normal; line-height: 
 .vote-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .vote-sort > span { margin-right: 0.15rem; color: var(--muted); font-size: 0.875rem; font-weight: 600; }
 .vote-sort .chip { min-height: 2.25rem; padding-inline: 0.65rem; }
-.vote-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.55rem 0.75rem; padding: 0.8rem 1.05rem 0.9rem; }
+.vote-row { display: grid; gap: 0.6rem; padding: 0.8rem 1.05rem 0.9rem; }
 .vote-song { text-align: left; }
-.vote-side { display: grid; justify-items: end; align-content: start; gap: 0.25rem; }
-.vote-listen { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; padding: 0 0.75rem; border-radius: 999px; background: var(--fill); color: var(--text); font-size: 0.8125rem; font-weight: 650; white-space: nowrap; }
-.vote-listen svg { width: 0.95rem; height: 0.95rem; color: var(--accent); }
+.vote-side { display: flex; align-items: center; gap: 0.4rem; }
+.vote-side > svg { flex: none; width: 1rem; height: 1rem; margin-right: 0.1rem; color: var(--accent); }
+.vote-listen { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.75rem; border-radius: 999px; background: var(--fill); color: var(--text); font-size: 0.8125rem; font-weight: 650; white-space: nowrap; }
+@media (max-width: 350px) { .vote-side > svg { display: none; } }
 .vote-listen:active { transform: scale(0.96); }
-.vote-word { min-height: 1.25rem; color: var(--accent); font-size: 0.8125rem; line-height: 1.25rem; font-weight: 700; white-space: nowrap; }
-.vote-scores { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
+.vote-word { margin-left: auto; color: var(--accent); font-size: 0.8125rem; font-weight: 700; text-align: right; white-space: nowrap; }
+.vote-scores { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; }
 .vote-scores button { min-height: 2.75rem; border-radius: 0.7rem; background: var(--fill-quiet); color: var(--muted); font-size: 1rem; font-weight: 700; text-align: center; }
 .vote-scores button:active { transform: scale(0.96); }
 .vote-scores button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }

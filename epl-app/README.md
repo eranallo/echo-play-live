@@ -144,10 +144,11 @@ Each vote is one record in `VOTING ROUNDS`, so a new vote needs no code:
 - **Tribute bands stay on their artist.** When every song a vote starts with is
   by one artist, only that artist's songs can be added (`onlyArtist` in
   `lib/suggestions.js`). One starting song by anyone else opens it up.
-- **Spotify.** Each song on the ballot has a Spotify button, and the song page
-  links there too. Both open the link in `SONGS` → `Spotify`; a song with no
-  link opens a Spotify search for its title and artist (`spotifyHref` in
-  `lib/format.js`).
+- **Spotify and Apple Music.** Each song on the ballot has a button for both,
+  and the song page links there too. They open the links in `SONGS` →
+  `Spotify` and `Apple Music`; a song with no link opens a search for its title
+  and artist (`spotifyHref` and `appleMusicHref` in `lib/format.js`). A song
+  added from Apple's search gets its Apple Music link saved with it.
 - Scores are saved a moment after each tap and kept on the phone until they
   reach the server (`components/useBallot.js`), so voting works offline.
 

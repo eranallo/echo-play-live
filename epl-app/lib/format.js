@@ -110,16 +110,25 @@ export function matches(q, ...parts) {
   return q.toLowerCase().split(/\s+/).every(w => hay.includes(w))
 }
 
-/**
- * Where a song opens on Spotify: its own page when SONGS has the link,
- * otherwise a search for it. The search leaves off "(...)", "- Remastered"
- * and extra artists, which only get in its way.
- */
-export function spotifyHref(fields) {
-  const link = String(fields?.['Spotify'] || '').trim()
-  if (/^https:\/\/open\.spotify\.com\//.test(link)) return link
+// What to search a music app for. "(...)", "- Remastered" and extra artists
+// only get in the way.
+function songSearch(fields) {
   const title = String(fields?.['Song Title'] || '')
   const plain = title.replace(/\s*[([].*$/, '').replace(/\s+[-/]\s+.*$/, '').trim() || title
   const artist = String(fields?.['Artist'] || '').split(';')[0]
-  return `https://open.spotify.com/search/${encodeURIComponent(`${plain} ${artist}`.trim())}`
+  return encodeURIComponent(`${plain} ${artist}`.trim())
+}
+
+/**
+ * Where a song opens on Spotify and on Apple Music: its own page when SONGS
+ * has the link, otherwise a search for it.
+ */
+export function spotifyHref(fields) {
+  const link = String(fields?.['Spotify'] || '').trim()
+  return /^https:\/\/open\.spotify\.com\//.test(link) ? link : `https://open.spotify.com/search/${songSearch(fields)}`
+}
+
+export function appleMusicHref(fields) {
+  const link = String(fields?.['Apple Music'] || '').trim()
+  return /^https:\/\/music\.apple\.com\//.test(link) ? link : `https://music.apple.com/us/search?term=${songSearch(fields)}`
 }

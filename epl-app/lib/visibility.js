@@ -43,7 +43,7 @@ export const VISIBLE_FIELDS = {
   SONGS: [
     'Song Title', 'Artist', 'Duration', 'Guitar Tuning', 'Bass Tuning', 'Key', 'BPM',
     'Show Status', 'Performed By', 'Album', 'Year', 'Time Signature', 'Abbreviation',
-    'Spotify',
+    'Spotify', 'Apple Music',
   ],
   // Practices, cancelled ones included so members see a week was called off.
   PRACTICES: ['Practice', 'Band', 'Date', 'Start Time', 'End Time', 'Location', 'Status', 'Setlist', 'Members Needed', 'Notes'],

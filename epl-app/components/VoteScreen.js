@@ -9,7 +9,7 @@ import { useApp } from './context'
 import { Sheet } from './ui'
 import { SongModal, useSongAnswers } from './SetlistsScreen'
 import { bandRoster, knowledgeIndex, SONG_STATUS } from '../lib/derive'
-import { fmtDur, matches, plural, spotifyHref } from '../lib/format'
+import { appleMusicHref, fmtDur, matches, plural, spotifyHref } from '../lib/format'
 import { MIN_TO_RANK, SCORES, SCORE_WORD } from '../lib/scores'
 import { albumName, oneArtist, sortBallot, sortsFor } from '../lib/voteSort'
 import { canAddSongs, fmtDeadline, fmtDeadlineTime, scoredCount } from './useBallot'
@@ -212,7 +212,9 @@ function SongToScore({ song, album, about, value, onScore, onOpen }) {
         <span className="row-sub">{[song.fields['Artist'], album, about].filter(Boolean).join(' · ')}</span>
       </button>
       <div className="vote-side">
-        <a className="vote-listen" href={spotifyHref(song.fields)} target="_blank" rel="noopener noreferrer" aria-label={`Listen to ${title} on Spotify`}><Headphones aria-hidden="true" />Spotify</a>
+        <Headphones aria-hidden="true" />
+        <a className="vote-listen" href={spotifyHref(song.fields)} target="_blank" rel="noopener noreferrer" aria-label={`Listen to ${title} on Spotify`}>Spotify</a>
+        <a className="vote-listen" href={appleMusicHref(song.fields)} target="_blank" rel="noopener noreferrer" aria-label={`Listen to ${title} on Apple Music`}>Apple Music</a>
         <span className="vote-word" aria-live="polite">{value ? SCORE_WORD[value] : ''}</span>
       </div>
       <div className="vote-scores" role="group" aria-label={`Your score for ${title}`}>

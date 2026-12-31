@@ -7,7 +7,7 @@ import { ListMusic, ExternalLink, ArrowLeftRight, Megaphone, Pause } from 'lucid
 import { useApp } from './context'
 import { Panel, BandTag, Chevron, Modal, PersonAvatar, TopBar } from './ui'
 import { myShows, upcoming, ids, setlistLayout, tuningName, tuningColor, knowledgeIndex, bandRoster, KNOWLEDGE, roleInBand, SONG_STATUS } from '../lib/derive'
-import { fmtDate, fmtDur, fmtSetLength, setlistNotes, spotifyHref, todayStr, plural } from '../lib/format'
+import { appleMusicHref, fmtDate, fmtDur, fmtSetLength, setlistNotes, spotifyHref, todayStr, plural } from '../lib/format'
 
 export const STATUS_PILL = { 'Know it': 'pill-good', 'Learning': 'pill-warn', 'To learn': '' }
 const MARK = { 'Know it': 'know', 'Learning': 'learning', 'To learn': 'to-learn' }
@@ -155,10 +155,9 @@ export function SongModal({ song, roster, answers, bandName, everyone = false, m
     ['Time signature', f['Time Signature']],
     ['Shorthand', f['Abbreviation']],
   ].filter(([, v]) => v)
-  const q = encodeURIComponent(`${f['Song Title'] || ''} ${f['Artist'] || ''}`.trim())
   const links = [
     ['Spotify', spotifyHref(f)],
-    ['Apple Music', `https://music.apple.com/search?term=${q}`],
+    ['Apple Music', appleMusicHref(f)],
     ['Tabs', `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(f['Song Title'] || '')}`],
   ]
   const strings = (val, names) => (val ? String(val).split('.') : []).map((note, i) => ({ note, name: names[i] || '' }))
