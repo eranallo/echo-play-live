@@ -106,6 +106,17 @@ closed unfinished, or a hold Evan let go, doesn't count, and nothing plays while
 offline or when part of the data didn't load (`lib/caughtUp.js`). The phone
 keeps track of it, so nothing is stored in Airtable.
 
+## The hidden game
+
+Seven quick taps on the next show's date on Home open Battle of the Bands. On a
+show day the card has no date, so the words "Show day" do the same. Nothing in
+the app mentions it.
+
+The game is plain files in `public/botb/` and runs in a frame on top of the app
+(`components/SecretGame.js`), so none of its 15 MB loads until someone finds it.
+It needs a signal. Best times stay on the phone, and nothing goes to Airtable.
+The page tells the app when it has started and when someone taps Back to the app.
+
 ## Song votes
 
 A band votes on songs under Songs → Vote. Members in the vote score each song
@@ -271,6 +282,7 @@ components/
   EplApp.js           loading, tabs, back stack, profile sheet, theme
   HomeScreen.js       needs you, next show, this week, upcoming
   CaughtUp.js         the one-time celebration when nothing is left
+  SecretGame.js       the hidden game's way in, and the frame it runs in
   CalendarScreen.js   month view (Personal / Echo Play Live), coming up, holds, blackouts
   ShowScreen.js       call times, directions, lineup, crew, set, notes, weather
   PracticeScreen.js   practices: coming up, called off, who's needed

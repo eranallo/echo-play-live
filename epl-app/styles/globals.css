@@ -444,7 +444,7 @@ button.row:active, a.row:active { background: var(--hover); }
   border: 1px solid color-mix(in srgb, var(--accent-fill) 40%, var(--separator));
   border-radius: 1.25rem;
   background: linear-gradient(130deg, var(--accent-soft), var(--card) 85%);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card), 0 0 calc(var(--knock, 0) * 70px) calc(var(--knock, 0) * 14px) rgb(239 150 60 / calc(var(--knock, 0) * 0.8));
 }
 .next-eyebrow { display: flex; justify-content: space-between; gap: 1rem; color: var(--accent); }
 .next-card h2 { font-size: 1.65rem; line-height: 1.12; letter-spacing: -0.02em; }
@@ -1081,3 +1081,24 @@ h3.song-group-head { font-family: inherit; letter-spacing: normal; line-height: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* --- the hidden game ------------------------------------------------------ */
+
+.secret-date { margin: -0.7rem 0; padding: 0.7rem 0; cursor: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+/* The padding only carries the notch and home bar sizes to the game's frame. */
+.secret-game {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  background: #0b0a10;
+  color: #eef0f4;
+  animation: secret-in 0.4s both;
+}
+@keyframes secret-in { from { background: transparent; } }
+.secret-game iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; animation: secret-show 0.3s 0.5s both; }
+@keyframes secret-show { from { opacity: 0; } }
+.secret-wait { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1.25rem; padding: 1.5rem; text-align: center; animation: secret-show 0.3s 1.5s both; }
+.secret-wait p { max-width: 20rem; }
+.secret-wait .button { border: 1px solid rgb(255 255 255 / 0.3); background: transparent; color: inherit; }
+@media (prefers-reduced-motion: reduce) { .secret-game, .secret-game iframe, .secret-wait { animation: none; } }

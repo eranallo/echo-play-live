@@ -24,7 +24,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // The hidden game needs a signal anyway, so it isn't kept either.
+  if (url.origin !== self.location.origin || /^\/(api|botb)\//.test(url.pathname)) return;
 
   // Pages: the network first so updates arrive; the saved copy when offline.
   if (req.mode === 'navigate') {

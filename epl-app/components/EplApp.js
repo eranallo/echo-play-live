@@ -15,6 +15,7 @@ import ShowScreen from './ShowScreen'
 import PracticeScreen, { PracticeModal } from './PracticeScreen'
 import { indexData, memberBands, needsYou } from '../lib/derive'
 import { useBallot, forgetBallot, voteToDo } from './useBallot'
+import { SecretGame } from './SecretGame'
 import { useCaughtUp, forgetCaughtUp } from './CaughtUp'
 
 const NOTHING = []
@@ -309,6 +310,8 @@ export default function EplApp({ token }) {
   const setTab = useCallback((t) => { setTabState(t); setStack([]); window.scrollTo(0, 0) }, [])
   const push = useCallback((entry) => { setStack(s => [...s, entry]); window.scrollTo(0, 0) }, [])
   const pop = useCallback(() => { setStack(s => s.slice(0, -1)); window.scrollTo(0, 0) }, [])
+  const [game, setGame] = useState(null) // the hidden game, when it's open
+  const closeGame = useCallback(() => setGame(null), [])
 
   const ctx = useMemo(() => ({
     data, idx, me, record, api, toast, setTab, token,
@@ -322,6 +325,7 @@ export default function EplApp({ token }) {
     openPerson: (rec, type) => setPerson({ record: rec, type }),
     openPractice: (id) => setPracticeId(id),
     openProfile: () => setProfileOpen(true),
+    openGame: (from) => setGame(from),
   }), [data, idx, me, record, api, toast, setTab, token, loadData, catalog, loadCatalog, ballots, ballot, pickBallot, toDo, celebrate, seen, push])
 
   if (linkProblem) return (
@@ -398,6 +402,7 @@ export default function EplApp({ token }) {
       {person && <PersonCard profile={person} onClose={() => setPerson(null)} />}
       {profileOpen && <ProfileSheet onClose={() => setProfileOpen(false)} theme={theme} setTheme={setTheme} />}
       <Toast message={toastMsg} />
+      {game && <SecretGame from={game} onClose={closeGame} />}
     </AppContext.Provider>
   )
 }

@@ -9,6 +9,7 @@ import { Panel, PageHead, ShowList, Chevron, BandTag, TopBar, PersonAvatar } fro
 import { myShows, upcoming, myBlackouts, blackoutCovers, roleOnShow, sortedPractices, isMyPractice, isCancelled, setlistsForShow } from '../lib/derive'
 import { PracticeRow } from './PracticeScreen'
 import { CaughtUp } from './CaughtUp'
+import { SecretDate, useSecretDate } from './SecretGame'
 import { todayStr, addDays, parseDate, fmtLong, fmtTime, fmtDate, countdown, firstName, plural, mapsHref } from '../lib/format'
 
 // The time now, ticking every 30 seconds while the screen is open.
@@ -30,6 +31,7 @@ const inHm = (ms) => {
 function ShowDay({ show }) {
   const { idx, me, record, openShow, openSetlist } = useApp()
   const now = useNow()
+  const { card, knock } = useSecretDate()
   const f = show.fields
   const band = idx.all('BANDS', f['Band'])[0]
   const venue = idx.all('VENUES', f['Venue'])[0]?.fields || {}
@@ -50,8 +52,8 @@ function ShowDay({ show }) {
   const lineup = idx.all('MEMBERS', f['Members Playing']).filter(m => m.id !== me.id)
 
   return (
-    <section className="next-card showday">
-      <p className="eyebrow next-eyebrow"><span>Show day</span><span>{status}</span></p>
+    <section className="next-card showday" ref={card}>
+      <p className="eyebrow next-eyebrow"><SecretDate knock={knock}>Show day</SecretDate><span>{status}</span></p>
       <h2>{band?.fields['Band Name'] || f['Show Name']}</h2>
       <p>{[venue['Venue Name'], venue['City']].filter(Boolean).join(' · ')}{role && <><br />{role}</>}</p>
       {times.length > 0 && (
@@ -158,6 +160,7 @@ function NeedsYou({ items, celebrating, name }) {
 
 function NextShow({ show }) {
   const { idx, me, record, openShow, setTab } = useApp()
+  const { card, knock } = useSecretDate()
   if (!show) {
     return (
       <section className="next-card">
@@ -178,11 +181,11 @@ function NextShow({ show }) {
   ].filter(Boolean)
   const role = roleOnShow(show, me, record, idx)
   return (
-    <section className="next-card">
+    <section className="next-card" ref={card}>
       <p className="eyebrow next-eyebrow"><span>Next on your schedule</span><span>{countdown(f['Date'])}</span></p>
       <h2>{band?.fields['Band Name'] || f['Show Name']}</h2>
       <p>
-        {[fmtLong(f['Date']), venue?.fields['Venue Name']].filter(Boolean).join(' · ')}
+        <SecretDate knock={knock}>{fmtLong(f['Date'])}</SecretDate>{venue?.fields['Venue Name'] && ` · ${venue.fields['Venue Name']}`}
         {(calls.length > 0 || role) && <><br />{[...calls, role].filter(Boolean).join(' · ')}</>}
       </p>
       <div className="next-foot">
