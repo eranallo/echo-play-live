@@ -13,6 +13,9 @@ export const VISIBLE_FIELDS = {
     'Start Time', 'End Time', 'Indoor / Outdoor',
     'Ticket Price', 'Ticket URL',
     'Show Notes', 'Sound Notes', 'Merch Notes', 'Production Notes', 'SETLISTS',
+    // What the venue gives the band (lib/hospitality.js). The tab's dollar
+    // amount is shared with members and crew (Evan, 2 Jan 2027); pay isn't.
+    'Band Tab', 'Band Tab Budget', 'Band Tab Details', 'Merch Table Provided', 'Guest List Spots', 'Hotel Rooms',
   ],
   BANDS: ['Band Name', 'Logo/Photo', 'Active'],
   // "Role - <band>" says what each member plays in that band, which is what
@@ -29,6 +32,8 @@ export const VISIBLE_FIELDS = {
     'Venue Name', 'Address', 'City', 'State', 'Venue Type', 'Capacity', 'Age Restriction',
     'Parking Notes', 'Green Room', 'Stage Specs', 'PA System', 'House Console', 'FOH Location',
     'Power Drops', 'Mic Locker', 'Sound Notes', 'Photo', 'Room Layout',
+    // The usual deal for the band, and whether the venue is out of town.
+    'Band Tab', 'Band Tab Budget', 'Band Tab Details', 'Market / Region',
   ],
   'BLACKOUT DATES': ['Member', 'Crew', 'Date', 'End Date', 'Reason'],
   SETLISTS: ['Set Name', 'Songs', 'Band', 'Show', 'Duration', 'Notes'],

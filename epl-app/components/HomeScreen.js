@@ -3,10 +3,11 @@
 // card leads: the countdown to the next call, the day's times, and one tap
 // to directions and the setlist.
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Camera, Navigation, ListMusic, Check, Vote, CalendarClock } from 'lucide-react'
+import { AlertTriangle, Camera, Navigation, ListMusic, Check, Vote, CalendarClock, Utensils } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, PageHead, ShowList, Chevron, BandTag, TopBar, PersonAvatar } from './ui'
 import { myShows, upcoming, myBlackouts, blackoutCovers, roleOnShow, sortedPractices, isMyPractice, isCancelled, setlistsForShow } from '../lib/derive'
+import { hospitality } from '../lib/hospitality'
 import { PracticeRow } from './PracticeScreen'
 import { CaughtUp } from './CaughtUp'
 import { SecretDate, useSecretDate } from './SecretGame'
@@ -50,6 +51,7 @@ function ShowDay({ show }) {
   const role = roleOnShow(show, me, record, idx)
   const sets = setlistsForShow(show, idx)
   const lineup = idx.all('MEMBERS', f['Members Playing']).filter(m => m.id !== me.id)
+  const tab = hospitality(f, venue).find(r => r.key === 'tab')
 
   return (
     <section className="next-card showday" ref={card}>
@@ -69,6 +71,10 @@ function ShowDay({ show }) {
           })}
         </ol>
       )}
+      <p className="showday-tab" data-provided={tab.provided}>
+        <Utensils aria-hidden="true" />
+        <span><strong>{tab.title}</strong>{tab.sub && <span>{tab.sub}</span>}</span>
+      </p>
       {lineup.length > 0 && (
         <div className="showday-lineup" aria-label={`Playing with ${lineup.map(m => firstName(m.fields['Member Name'])).join(', ')}`}>
           {lineup.slice(0, 6).map(m => <PersonAvatar key={m.id} record={m} type="member" size={30} />)}

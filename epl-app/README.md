@@ -37,6 +37,26 @@ join the show lists or the month calendar; Home only says how many still need
 an answer. Clear a hold that's gone dead in Airtable, or it stays on the
 list. The code is `lib/holds.js`.
 
+## Hospitality
+
+Every upcoming show lists what the venue gives the band: the tab, green room,
+parking, merch table and guest list. Anything blank says so ("No band tab
+provided"). Hotel rooms are listed only out of town, which is any venue whose
+**Market / Region** isn't DFW, or when **Hotel Rooms** is filled in. The tab
+also shows at the top of the show page and on the show-day card. Past shows
+only list what was filled in. The code is `lib/hospitality.js`.
+
+- **Band Tab**, **Band Tab Budget** and **Band Tab Details** are on both
+  VENUES (the usual deal) and SHOWS (this show only). Anything filled in on
+  the show replaces the venue's deal as a whole; "No tab" turns it off.
+- **Green Room** and **Parking Notes** are on VENUES, so they're the same for
+  every show there. **Merch Table Provided**, **Guest List Spots** and
+  **Hotel Rooms** are on SHOWS.
+- The Show Sheet page in Airtable edits all of these and follows the same
+  rules in its own code, so change both together.
+- The tab's dollar amount is the one money figure besides the ticket price
+  that members and crew see.
+
 ## Who can play what
 
 Members say yes or no to each hold, and to any confirmed show they're on.
@@ -215,8 +235,8 @@ A setlist page follows the order built in Airtable's setlist editor
   can't be read the link answers 503, so calendar apps keep their last copy.
   Until the variable is set, only the Google button shows.
 - **Show day:** on the day of a show, Home leads with a show-day card: the
-  countdown to the next call, the day's times, who's playing, directions and
-  the setlist.
+  countdown to the next call, the day's times, the band tab, who's playing,
+  directions and the setlist.
 
 ## What a person can change
 

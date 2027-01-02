@@ -1,10 +1,11 @@
 // One show, read the way you'd use it on the day: when to be there, where,
 // who's playing and crewing, the set, and the notes.
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Navigation, Ticket, ListMusic, Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, Thermometer, House, Trees, TentTree } from 'lucide-react'
+import { AlertTriangle, Navigation, Ticket, ListMusic, Sun, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, Thermometer, House, Trees, TentTree, Utensils, Sofa, SquareParking, Shirt, ClipboardList, BedDouble } from 'lucide-react'
 import { useApp } from './context'
 import { Panel, TopBar, BandTag, PersonAvatar, Chevron, Lightbox } from './ui'
 import { ShowAnswer } from './ShowAnswer'
+import { hospitality, bandTab } from '../lib/hospitality'
 import { setlistsForShow, ids, roleInBand, isOnShow, myBlackouts, blackoutCovers } from '../lib/derive'
 import { fmtTime, fmtDate, fmtFull, countdown, daysUntil, attachmentUrl, mapsHref, googleMapsHref, fmtSetLength, plural } from '../lib/format'
 
@@ -56,8 +57,31 @@ const SETTING = {
 const isImage = (a) => !a.type || a.type.startsWith('image/')
 const thumb = (a) => a.thumbnails?.large?.url || a.url
 
+// What the venue gives the band. Anything that isn't provided says so, with a
+// quiet icon, so nobody has to ask. The tab comes first and stands out.
+const HOSPITALITY_ICON = { tab: Utensils, green: Sofa, parking: SquareParking, merch: Shirt, guests: ClipboardList, hotel: BedDouble }
+
+function HospitalityPanel({ rows }) {
+  if (!rows.length) return null
+  return (
+    <Panel title="Hospitality">
+      <ul className="rows">
+        {rows.map(({ key, provided, title, sub }) => {
+          const Icon = HOSPITALITY_ICON[key]
+          return (
+            <li key={key} className="row" data-hospitality={key} data-provided={provided}>
+              <span className="row-icon" data-tone={provided ? 'good' : 'quiet'}><Icon aria-hidden="true" /></span>
+              <span><span className="row-title">{title}</span>{sub && <span className="row-sub">{sub}</span>}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </Panel>
+  )
+}
+
 // What the band needs to know about the room to play it: photos (including
-// the room layout), production details and the green room.
+// the room layout) and production details.
 function VenuePanel({ venue, onPhoto }) {
   const vf = venue.fields
   const files = [
@@ -68,7 +92,6 @@ function VenuePanel({ venue, onPhoto }) {
     ['Venue type', vf['Venue Type']],
     ['Capacity', vf['Capacity'] ? Number(vf['Capacity']).toLocaleString() : null],
     ['Ages', vf['Age Restriction']],
-    ['Green room', vf['Green Room'] ? 'Yes' : null],
     ['House console', vf['House Console']],
     ['FOH', vf['FOH Location']],
     ['Power', vf['Power Drops']],
@@ -211,6 +234,8 @@ export default function ShowScreen({ showId, onBack }) {
   const notes = [['Show notes', f['Show Notes']], ['Production notes', f['Production Notes']], ['Sound notes', f['Sound Notes']], ['Merch notes', f['Merch Notes']]].filter(([, v]) => v)
   const setting = SETTING[f['Indoor / Outdoor']]
   const hero = (vf['Photo'] || []).find(isImage)
+  const perks = hospitality(f, vf, { past })
+  const tab = bandTab(f, vf)
 
   return (
     <>
@@ -233,6 +258,7 @@ export default function ShowScreen({ showId, onBack }) {
           <div className="show-badges">
             <span className={`pill ${past ? '' : 'pill-accent'}`}>{past ? 'Played' : countdown(f['Date'])}</span>
             {setting && <span className={`pill ${setting.tone}`}><setting.Icon aria-hidden="true" />{setting.label}</span>}
+            {!past && <span className={`pill ${tab.provided ? 'pill-good' : ''}`}><Utensils aria-hidden="true" />{tab.provided ? `${tab.budget ? `${tab.budget} band` : 'Band'} tab` : 'No band tab'}</span>}
             {wx && <span className={`pill ${wx.rain > 50 ? 'pill-warn' : ''}`}><wx.Icon aria-hidden="true" />{wx.hi}°/{wx.lo}° · {wx.rain}% rain</span>}
           </div>
         </header>
@@ -254,10 +280,11 @@ export default function ShowScreen({ showId, onBack }) {
                 <a className="button button-filled" href={mapsHref(address)} target="_blank" rel="noopener noreferrer"><Navigation aria-hidden="true" />Directions</a>
                 <a className="button button-tinted" href={googleMapsHref(address)} target="_blank" rel="noopener noreferrer">Google Maps</a>
               </div>
-              {vf['Parking Notes'] && <p className="row-sub" style={{ marginTop: '0.7rem' }}>Parking: {vf['Parking Notes']}</p>}
             </div>
           )}
         </Panel>
+
+        <HospitalityPanel rows={perks} />
 
         <Panel title="Who's playing" count={members.length}>
           {members.length ? (

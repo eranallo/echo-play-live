@@ -298,6 +298,8 @@ button.row:active, a.row:active { background: var(--hover); }
 .row-icon[data-tone="bad"] { background: var(--bad-soft); color: var(--bad); }
 .row-icon[data-tone="good"] { background: var(--good-soft); color: var(--good); }
 .row-icon[data-tone="warn"] { background: var(--warn-soft); color: var(--warn); }
+.row-icon[data-tone="quiet"] { background: var(--fill-quiet); color: var(--muted); }
+.row[data-provided="false"] .row-title { color: var(--muted); font-weight: 500; }
 
 /* A field row: a fixed label column so values line up down the card. */
 .kv {
@@ -463,6 +465,12 @@ button.row:active, a.row:active { background: var(--hover); }
 .showday-times li[data-state="done"] { color: var(--muted); }
 .showday-times li[data-state="done"] strong { font-weight: 600; }
 .showday-times li[data-state="next"] { background: var(--accent-soft); color: var(--accent); font-weight: 750; }
+.next-card .showday-tab { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.7rem 0.9rem; border-radius: 0.9rem; background: var(--card); color: var(--muted); font-size: 0.9375rem; }
+.showday-tab svg { flex: none; width: 1.1rem; height: 1.1rem; margin-top: 0.12rem; }
+.showday-tab strong { display: block; font-weight: 650; }
+.showday-tab span span { font-size: 0.875rem; }
+.showday-tab[data-provided="true"] svg { color: var(--good); }
+.showday-tab[data-provided="true"] strong { color: var(--text); }
 .showday-lineup { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); font-size: 0.8125rem; }
 .showday-lineup .avatar + .avatar { margin-left: -0.55rem; box-shadow: 0 0 0 2px var(--card); }
 .showday-lineup span:last-child { margin-left: 0.4rem; }
